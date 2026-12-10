@@ -474,3 +474,50 @@ test("se a criação falhar no servidor, a anotação sai da tela com um aviso",
   await expect(page.getByText("Não foi possível salvar. Confira a conexão.")).toBeVisible();
   await expect(notes(page)).toHaveCount(0);
 });
+
+test("clique de verdade na paleta de um post-it vazio abre as cores e não apaga o post-it", async ({ page, isMobile }, testInfo) => {
+  test.skip(isMobile, "Clique com o mouse, com o tempo de uma pessoa.");
+  const date = freshDate(testInfo);
+  await gotoHydrated(page, `/dia/${date}`);
+  await newPostit(page);
+  const note = notes(page).first();
+  await expect(noteText(note)).toBeFocused();
+
+  // Uma pessoa leva ~150 ms entre apertar e soltar o botão.
+  const palette = await box(note.getByRole("button", { name: "Cor do post-it" }));
+  await page.mouse.move(palette.x + palette.width / 2, palette.y + palette.height / 2);
+  await page.mouse.down();
+  await page.waitForTimeout(150);
+  await page.mouse.up();
+  await expect(page.getByRole("radiogroup", { name: "Cor do post-it" })).toBeVisible();
+  await expect(notes(page)).toHaveCount(1);
+});
+
+test("a barra de formatação some ao passar para outra anotação, mesmo depois de usar um botão", async ({
+  page,
+  isMobile,
+}, testInfo) => {
+  test.skip(isMobile, "Seleção com o mouse.");
+  const date = freshDate(testInfo);
+  // Dois textos livres, como na tela do autor.
+  await insertNote(date, "Primeira anotação", 0, 500, "text");
+  await insertNote(date, "Segunda anotação", 0.1, 700, "text");
+  await gotoHydrated(page, `/dia/${date}`);
+  const bars = page.getByRole("toolbar", { name: "Formatação da nota" });
+
+  await noteWith(page, "Primeira anotação").getByText("Primeira anotação").dblclick({ position: { x: 20, y: 8 } });
+  await expect(bars.filter({ visible: true })).toHaveCount(1);
+  await tool(page, "Negrito").click();
+  await expect(bars.filter({ visible: true })).toHaveCount(1);
+
+  await noteWith(page, "Segunda anotação").getByText("Segunda anotação").dblclick({ position: { x: 20, y: 8 } });
+  // A barra nova só aparece depois de um instante (250 ms): conta depois disso.
+  await page.waitForTimeout(600);
+  expect(await bars.filter({ visible: true }).count()).toBe(1);
+  await bars.filter({ visible: true }).last().getByRole("button", { name: "Itálico" }).click();
+  await page.waitForTimeout(600);
+  expect(await bars.filter({ visible: true }).count()).toBe(1);
+  await page.getByRole("heading", { level: 1 }).click();
+  await page.waitForTimeout(600);
+  expect(await bars.filter({ visible: true }).count()).toBe(0);
+});

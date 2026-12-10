@@ -88,6 +88,9 @@ export function LooseNote({
   const rootRef = useRef<HTMLDivElement>(null);
   // Com a paleta de cor aberta, o foco sai do texto, mas a nota não deve sumir.
   const pickingColorRef = useRef(false);
+  // Botão do mouse (ou dedo) apertado dentro da nota: alça, paleta ou excluir. O foco sai do
+  // texto ao apertar, mas a nota só pode sumir depois de soltar (o clique abre a paleta).
+  const pressingRef = useRef(false);
   const [autosave] = useState(() => new NoteAutosave(note.id, (status) => onStatus(note.id, status)));
   const [initial] = useState(() => startingContent(note.id, note.content, note.updatedAt));
   const isText = note.kind === "text";
@@ -144,7 +147,7 @@ export function LooseNote({
     onBlur: ({ editor }) => {
       // Nota deixada vazia some ao sair dela (mas não só por trocar de aba ou janela).
       setTimeout(() => {
-        if (!document.hasFocus() || pickingColorRef.current) return;
+        if (!document.hasFocus() || pickingColorRef.current || pressingRef.current) return;
         if (editor.isDestroyed || editor.isFocused || !editor.isEmpty) return;
         onDelete(note.id, false, () => autosave.cancel());
       }, 0);
@@ -204,7 +207,23 @@ export function LooseNote({
       data-note-id={note.id}
       data-note-kind={note.kind}
       onContextMenu={keepInsideNote}
-      onPointerDown={keepInsideNote}
+      onPointerDown={(event) => {
+        keepInsideNote(event);
+        if (event.target instanceof Element && event.target.closest("[contenteditable]")) return;
+        pressingRef.current = true;
+        // Ao soltar, confere de novo se a nota vazia deve sumir: o clique (que abre a paleta)
+        // já aconteceu quando o setTimeout roda.
+        const release = () => {
+          pressingRef.current = false;
+          setTimeout(() => {
+            if (!editor || editor.isDestroyed || editor.isFocused || !editor.isEmpty) return;
+            if (pickingColorRef.current || !document.hasFocus()) return;
+            onDelete(note.id, false, () => autosave.cancel());
+          }, 0);
+        };
+        document.addEventListener("pointerup", release, { once: true });
+        document.addEventListener("pointercancel", release, { once: true });
+      }}
       onTouchStart={keepInsideNote}
       data-note-color={isText ? undefined : note.color}
       className={cn(

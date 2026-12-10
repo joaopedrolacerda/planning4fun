@@ -1,8 +1,9 @@
 "use client";
 
+import { PluginKey } from "@tiptap/pm/state";
 import { type Editor, useEditorState } from "@tiptap/react";
 import { BubbleMenu } from "@tiptap/react/menus";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Bold, Heading2, Heading3, Italic, List, ListChecks, ListOrdered, type LucideIcon } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
@@ -90,10 +91,48 @@ function useKeepFocusOnTouch(toolbar: React.RefObject<HTMLDivElement | null>) {
   }, [toolbar]);
 }
 
+/**
+ * O BubbleMenu do Tiptap marca "não esconder" a cada clique na barra e só desmarca na próxima
+ * saída de foco. Como os botões não tiram o foco do texto, a marca sobrava e a barra ficava
+ * aberta ao passar para outra anotação. Aqui a barra é escondida em toda saída de foco (menos
+ * para dentro dela) e conferida de novo ao soltar o mouse depois de selecionar arrastando.
+ */
+function useSyncWithFocus(editor: Editor, pluginKey: PluginKey, toolbar: React.RefObject<HTMLDivElement | null>) {
+  useEffect(() => {
+    const send = (meta: "show" | "hide") => {
+      if (!editor.isDestroyed) editor.view.dispatch(editor.state.tr.setMeta(pluginKey, meta));
+    };
+    const onBlur = ({ event }: { event: FocusEvent }) => {
+      const to = event.relatedTarget;
+      if (to instanceof Node && toolbar.current?.contains(to)) return;
+      send("hide");
+    };
+    // Depois de selecionar arrastando: mostra se há texto selecionado com o foco no editor.
+    const onMouseUp = () =>
+      setTimeout(() => {
+        if (editor.isDestroyed) return;
+        const { from, to, empty } = editor.state.selection;
+        const hasText = !empty && editor.state.doc.textBetween(from, to).length > 0;
+        send(editor.view.hasFocus() && hasText ? "show" : "hide");
+      }, 0);
+    const onMouseDown = () => document.addEventListener("mouseup", onMouseUp, { once: true });
+    const dom = editor.view.dom;
+    editor.on("blur", onBlur);
+    dom.addEventListener("mousedown", onMouseDown);
+    return () => {
+      editor.off("blur", onBlur);
+      dom.removeEventListener("mousedown", onMouseDown);
+      document.removeEventListener("mouseup", onMouseUp);
+    };
+  }, [editor, pluginKey, toolbar]);
+}
+
 /** Barra flutuante que aparece em cima do trecho selecionado. */
 export function SelectionToolbar({ editor }: { editor: Editor }) {
   const toolbarRef = useRef<HTMLDivElement>(null);
+  const [pluginKey] = useState(() => new PluginKey("noteToolbar"));
   useKeepFocusOnTouch(toolbarRef);
+  useSyncWithFocus(editor, pluginKey, toolbarRef);
   const active = useEditorState({
     editor,
     selector: ({ editor }) => TOOLS.map((tool) => tool.isActive(editor)),
@@ -102,6 +141,7 @@ export function SelectionToolbar({ editor }: { editor: Editor }) {
   return (
     <BubbleMenu
       ref={toolbarRef}
+      pluginKey={pluginKey}
       editor={editor}
       role="toolbar"
       aria-label="Formatação da nota"
