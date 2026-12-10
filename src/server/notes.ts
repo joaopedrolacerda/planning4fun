@@ -3,7 +3,7 @@ import "server-only";
 import { and, asc, eq } from "drizzle-orm";
 
 import type { NoteColor } from "@/lib/note-colors";
-import type { NoteContent, NotePosition } from "@/lib/validation";
+import type { NoteContent, NoteKind, NotePosition } from "@/lib/validation";
 
 import { getDb } from "./db";
 import { dailyNote, type DailyNote } from "./db/schema";
@@ -22,10 +22,14 @@ export async function listNotes(userId: string, date: string): Promise<DailyNote
     .orderBy(asc(dailyNote.createdAt), asc(dailyNote.id));
 }
 
-export async function createNote(userId: string, date: string, position: NotePosition): Promise<DailyNote> {
+export async function createNote(
+  userId: string,
+  date: string,
+  note: NotePosition & { kind?: NoteKind },
+): Promise<DailyNote> {
   const [created] = await getDb()
     .insert(dailyNote)
-    .values({ userId, date, content: EMPTY_DOC, x: position.x, y: position.y })
+    .values({ userId, date, kind: note.kind ?? "postit", content: EMPTY_DOC, x: note.x, y: note.y })
     .returning();
   return created;
 }

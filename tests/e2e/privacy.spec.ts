@@ -33,14 +33,14 @@ test("a dona vê o próprio planner", async ({ page }) => {
   await login(page, ana.email);
   await page.goto(`/dia/${DAY}`);
   await expect(page.getByText("Consulta secreta")).toBeVisible();
-  await expect(page.getByRole("textbox", { name: "Nota", exact: true })).toContainText("Diário da Ana");
+  await expect(page.getByRole("textbox", { name: "Post-it", exact: true })).toContainText("Diário da Ana");
 });
 
 test("nem o admin vê as tarefas, categorias e notas de outro usuário", async ({ page }) => {
   await login(page, admin.email);
 
   await page.goto(`/dia/${DAY}`);
-  await expect(page.getByRole("heading", { name: "Notas", exact: true })).toBeVisible();
+  await expect(page.locator("[data-day-canvas]")).toBeVisible();
   await expect(page.locator("[data-note-id]")).toHaveCount(0);
   await expect(page.getByRole("main")).not.toContainText("Consulta secreta");
   await expect(page.getByRole("main")).not.toContainText("Diário da Ana");

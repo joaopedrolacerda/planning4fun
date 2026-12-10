@@ -22,6 +22,13 @@
       "when": 1796916693021,
       "tag": "0002_smooth_bug",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1796919849119,
+      "tag": "0003_famous_stranger",
+      "breakpoints": true
     }
   ]
 }

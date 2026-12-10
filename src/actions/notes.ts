@@ -10,7 +10,7 @@ import { type ActionResult, fail, validationError } from "./result";
 
 const NOT_FOUND = "Nota não encontrada. Ela pode ter sido excluída; recarregue a página.";
 
-export type CreatedNote = { id: string; x: number; y: number; color: string; updatedAt: string };
+export type CreatedNote = { id: string; kind: string; x: number; y: number; color: string; updatedAt: string };
 
 /**
  * Criar, mover, mudar a cor e excluir chamam `refresh()`: limpa as páginas guardadas para
@@ -24,7 +24,14 @@ export async function createNoteAction(input: unknown): Promise<ActionResult<Cre
   refresh();
   return {
     ok: true,
-    data: { id: note.id, x: note.x, y: note.y, color: note.color, updatedAt: note.updatedAt.toISOString() },
+    data: {
+      id: note.id,
+      kind: note.kind,
+      x: note.x,
+      y: note.y,
+      color: note.color,
+      updatedAt: note.updatedAt.toISOString(),
+    },
   };
 }
 

@@ -6,8 +6,7 @@ import { CalendarHeader } from "@/components/calendario/calendar-header";
 import { TodayBadge } from "@/components/calendario/today-badge";
 import { WeekStrip } from "@/components/calendario/week-strip";
 import { ZoomGesture } from "@/components/calendario/zoom-gesture";
-import { NotesBoard } from "@/components/notas/notes-board";
-import { DayContextMenu } from "@/components/tarefas/day-context-menu";
+import { DayCanvas } from "@/components/notas/day-canvas";
 import { NewTaskButton } from "@/components/tarefas/new-task-button";
 import { OverdueSection } from "@/components/tarefas/overdue";
 import { TaskItem } from "@/components/tarefas/task-item";
@@ -45,7 +44,20 @@ export default async function DayPage({ params }: PageProps<"/dia/[data]">) {
 
   return (
     <ZoomGesture context={context}>
-      <div className="mx-auto flex w-full max-w-3xl flex-col gap-6 p-4">
+      {/* A página inteira é uma tela livre: textos e post-its podem ficar em qualquer lugar (ADR 0010). */}
+      <DayCanvas
+        key={date}
+        date={date}
+        notes={notes.map((note) => ({
+          id: note.id,
+          kind: note.kind === "text" ? "text" : "postit",
+          x: note.x,
+          y: note.y,
+          color: isNoteColor(note.color) ? note.color : DEFAULT_NOTE_COLOR,
+          content: note.content as JSONContent,
+          updatedAt: note.updatedAt.toISOString(),
+        }))}
+      >
         <CalendarHeader
           context={context}
           title={capitalize(formatDayLong(date))}
@@ -58,8 +70,8 @@ export default async function DayPage({ params }: PageProps<"/dia/[data]">) {
 
         <OverdueSection date={date} tasks={overdue} />
 
-        {/* Botão direito (ou toque longo) na área das tarefas: "Nova tarefa em <dia>". */}
-        <DayContextMenu date={date} data-day-tasks className="flex min-h-24 flex-col gap-6">
+        {/* O botão direito aqui abre o menu da página, que tem "Nova tarefa em <dia>". */}
+        <div data-day-tasks className="flex min-h-24 flex-col gap-6">
           {tasks.length === 0 ? (
             <p className="text-sm text-muted-foreground">Nenhuma tarefa neste dia.</p>
           ) : (
@@ -68,21 +80,8 @@ export default async function DayPage({ params }: PageProps<"/dia/[data]">) {
               <TaskSection id="sem-horario" title="Sem horário" tasks={untimed} />
             </>
           )}
-        </DayContextMenu>
-
-        <NotesBoard
-          key={date}
-          date={date}
-          notes={notes.map((note) => ({
-            id: note.id,
-            x: note.x,
-            y: note.y,
-            color: isNoteColor(note.color) ? note.color : DEFAULT_NOTE_COLOR,
-            content: note.content as JSONContent,
-            updatedAt: note.updatedAt.toISOString(),
-          }))}
-        />
-      </div>
+        </div>
+      </DayCanvas>
       <NewTaskButton context={context} />
     </ZoomGesture>
   );

@@ -1,0 +1,1 @@
+ALTER TABLE "daily_note" ADD COLUMN "kind" text DEFAULT 'postit' NOT NULL;

@@ -87,7 +87,11 @@ const notePosition = {
 };
 export type NotePosition = { x: number; y: number };
 
-export const noteCreate = z.object({ date: dateString, ...notePosition });
+/** Tipos de anotação na página do dia (ADR 0010). */
+export const NOTE_KINDS = ["postit", "text"] as const;
+export type NoteKind = (typeof NOTE_KINDS)[number];
+
+export const noteCreate = z.object({ date: dateString, kind: z.enum(NOTE_KINDS).default("postit"), ...notePosition });
 export const noteContentSave = z.object({ id, content: noteContent });
 export const noteMove = z.object({ id, ...notePosition });
 export const noteId = z.object({ id });

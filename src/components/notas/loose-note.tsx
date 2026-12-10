@@ -13,17 +13,27 @@ import { Button } from "@/components/ui/button";
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger } from "@/components/ui/context-menu";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { NOTE_COLOR_KEYS, NOTE_COLORS, type NoteColor } from "@/lib/note-colors";
-import type { NotePosition } from "@/lib/validation";
+import type { NoteKind, NotePosition } from "@/lib/validation";
 import { cn } from "@/lib/utils";
 
 import { NoteAutosave, type SaveStatus, startingContent } from "./note-autosave";
 import { SelectionToolbar } from "./note-toolbar";
 
-/** Largura de uma nota (px); em telas estreitas, a largura toda da área. */
+/** Largura de um post-it (px); em telas estreitas, a largura toda da página. */
 export const NOTE_WIDTH = 256;
+/** Texto livre: cresce com o que é escrito até esta largura. */
+const TEXT_MAX_WIDTH = 320;
+/** Espaço mínimo que o texto livre deixa à direita ao ser posto perto da borda. */
+const TEXT_MIN_ROOM = 160;
+
+/** Largura usada para limitar a posição de cada tipo de anotação. */
+export function noteWidth(kind: NoteKind) {
+  return kind === "text" ? TEXT_MIN_ROOM : NOTE_WIDTH;
+}
 
 export type NoteView = NotePosition & {
   id: string;
+  kind: NoteKind;
   color: NoteColor;
   content: JSONContent | null;
   updatedAt: string | null;
@@ -45,13 +55,13 @@ type Props = {
   onHeight: (id: string, height: number) => void;
 };
 
-// A área de notas tem menu de botão direito próprio ("Nova nota aqui"). Dentro de uma
-// nota, o texto mantém o menu do navegador e a alça tem o menu dela.
+// A página do dia tem menu de botão direito próprio ("Texto aqui", "Post-it aqui"). Dentro
+// de uma anotação, o texto mantém o menu do navegador e a alça tem o menu dela.
 const keepInsideNote = (event: SyntheticEvent) => event.stopPropagation();
 
-/** Limita a posição para a nota caber na área. */
-export function clampPosition(left: number, top: number, boardWidth: number): NotePosition {
-  const maxX = Math.max(0, 1 - NOTE_WIDTH / boardWidth);
+/** Limita a posição para a anotação caber na página. */
+export function clampPosition(left: number, top: number, boardWidth: number, width = NOTE_WIDTH): NotePosition {
+  const maxX = Math.max(0, 1 - width / boardWidth);
   return {
     x: Math.min(Math.max(left / boardWidth, 0), maxX),
     y: Math.max(0, Math.round(top)),
@@ -75,6 +85,7 @@ export function LooseNote({
   const pickingColorRef = useRef(false);
   const [autosave] = useState(() => new NoteAutosave(note.id, onStatus));
   const [initial] = useState(() => startingContent(note.id, note.content, note.updatedAt));
+  const isText = note.kind === "text";
 
   const editor = useEditor({
     immediatelyRender: false,
@@ -96,8 +107,11 @@ export function LooseNote({
       attributes: {
         role: "textbox",
         "aria-multiline": "true",
-        "aria-label": "Nota",
-        class: "note-content min-h-12 px-3 pb-3 text-base leading-snug outline-none",
+        "aria-label": isText ? "Texto livre" : "Post-it",
+        class: cn(
+          "note-content text-base leading-snug outline-none",
+          isText ? "min-h-7 px-1 py-0.5" : "min-h-12 px-3 pb-3",
+        ),
       },
     },
     // O ProseMirror cria `attrs` sem protótipo, que a serialização das Server Actions
@@ -154,7 +168,7 @@ export function LooseNote({
       }
       element.style.transform = "";
       const width = board.getBoundingClientRect().width;
-      onMove(note.id, clampPosition(note.x * width + mx, note.y + my, width));
+      onMove(note.id, clampPosition(note.x * width + mx, note.y + my, width, noteWidth(note.kind)));
     },
     { filterTaps: true },
   );
@@ -165,42 +179,68 @@ export function LooseNote({
     <div
       ref={rootRef}
       data-note-id={note.id}
+      data-note-kind={note.kind}
       onContextMenu={keepInsideNote}
       onPointerDown={keepInsideNote}
       onTouchStart={keepInsideNote}
-      data-note-color={note.color}
+      data-note-color={isText ? undefined : note.color}
       className={cn(
-        // Post-it: fundo da cor escolhida, sombra suave e letra manuscrita (Excalifont).
-        "group/note absolute flex select-text flex-col rounded-md text-stone-800 shadow-[0_1px_2px_rgb(0_0_0/0.08),0_10px_20px_-12px_rgb(0_0_0/0.35)] transition-shadow focus-within:shadow-[0_2px_4px_rgb(0_0_0/0.1),0_16px_28px_-12px_rgb(0_0_0/0.45)] dark:text-stone-100",
-        NOTE_COLORS[note.color].className,
+        "group/note absolute flex select-text flex-col",
+        isText
+          ? // Texto livre: só a letra manuscrita, direto na página.
+            "rounded-sm text-foreground"
+          : // Post-it: fundo da cor escolhida e sombra suave.
+            cn(
+              "rounded-md text-stone-800 shadow-[0_1px_2px_rgb(0_0_0/0.08),0_10px_20px_-12px_rgb(0_0_0/0.35)] transition-shadow focus-within:shadow-[0_2px_4px_rgb(0_0_0/0.1),0_16px_28px_-12px_rgb(0_0_0/0.45)] dark:text-stone-100",
+              NOTE_COLORS[note.color].className,
+            ),
         excalifont.className,
         onTop ? "z-20" : "z-10",
       )}
-      style={{
-        // A borda esquerda é proporcional à largura da área, sem deixar a nota passar da borda direita.
-        left: `min(${note.x * 100}%, calc(100% - min(${NOTE_WIDTH}px, 100%)))`,
-        top: note.y,
-        width: `min(${NOTE_WIDTH}px, 100%)`,
-      }}
+      style={
+        isText
+          ? {
+              // O texto cresce com o conteúdo, sem passar da borda direita da página.
+              left: `min(${note.x * 100}%, calc(100% - min(${TEXT_MIN_ROOM}px, 100%)))`,
+              top: note.y,
+              width: "max-content",
+              minWidth: `min(${TEXT_MIN_ROOM}px, 100%)`,
+              maxWidth: `min(${TEXT_MAX_WIDTH}px, ${(1 - note.x) * 100}%)`,
+            }
+          : {
+              // A borda esquerda é proporcional à largura da página, sem deixar o post-it passar da borda direita.
+              left: `min(${note.x * 100}%, calc(100% - min(${NOTE_WIDTH}px, 100%)))`,
+              top: note.y,
+              width: `min(${NOTE_WIDTH}px, 100%)`,
+            }
+      }
     >
       <ContextMenu>
         <ContextMenuTrigger
           {...bindHandle()}
           data-note-handle
           aria-label="Mover nota"
-          className="flex h-7 cursor-grab touch-none items-center justify-between rounded-t-lg px-1 text-muted-foreground/60 active:cursor-grabbing group-hover/note:text-muted-foreground"
+          className={cn(
+            "flex h-7 cursor-grab touch-none items-center justify-between px-1 text-muted-foreground/60 active:cursor-grabbing group-hover/note:text-muted-foreground",
+            isText
+              ? // No texto livre, a alça fica acima dele e só aparece ao passar o mouse ou escrever.
+                "absolute inset-x-0 bottom-full min-w-20 rounded-md bg-background/80 opacity-0 transition-opacity group-focus-within/note:opacity-100 group-hover/note:opacity-100 has-focus-visible:opacity-100 data-popup-open:opacity-100"
+              : "rounded-t-lg",
+          )}
         >
           <GripHorizontal aria-hidden className="ml-1 size-4" />
           <span className="flex items-center">
-          <ColorPicker
-            color={note.color}
-            onOpenChange={(open) => {
-              pickingColorRef.current = open;
-              // Ao fechar a paleta, volta para o texto.
-              if (!open) editor?.commands.focus("end");
-            }}
-            onChange={(color) => onRecolor(note.id, color)}
-          />
+          {!isText && (
+            <ColorPicker
+              color={note.color}
+              onOpenChange={(open) => {
+                pickingColorRef.current = open;
+                // Ao fechar a paleta, volta para o texto.
+                if (!open) editor?.commands.focus("end");
+              }}
+              onChange={(color) => onRecolor(note.id, color)}
+            />
+          )}
           <Button
             type="button"
             variant="ghost"
@@ -234,7 +274,7 @@ export function LooseNote({
   );
 }
 
-/** Botão "Cor da nota" na alça: abre a paleta dos post-its. */
+/** Botão "Cor do post-it" na alça: abre a paleta. */
 function ColorPicker({
   color,
   onChange,
@@ -257,8 +297,8 @@ function ColorPicker({
             type="button"
             variant="ghost"
             size="icon-xs"
-            aria-label="Cor da nota"
-            title="Cor da nota"
+            aria-label="Cor do post-it"
+            title="Cor do post-it"
             className="opacity-60 group-hover/note:opacity-100 focus-visible:opacity-100"
           />
         }
@@ -266,7 +306,7 @@ function ColorPicker({
         <Palette />
       </PopoverTrigger>
       <PopoverContent className="w-auto p-2" align="end">
-        <div role="radiogroup" aria-label="Cor da nota" className="flex gap-1.5">
+        <div role="radiogroup" aria-label="Cor do post-it" className="flex gap-1.5">
           {NOTE_COLOR_KEYS.map((key) => (
             <button
               key={key}

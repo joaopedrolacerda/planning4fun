@@ -26,6 +26,15 @@ describe("notas soltas", () => {
     expect(notes[0].content).toEqual({ type: "doc", content: [{ type: "paragraph" }] });
   });
 
+  it("guarda o tipo: post-it (padrão) ou texto livre", async () => {
+    const user = await createTestUser();
+    const postit = await createNote(user, "2026-12-12", { x: 0, y: 0 });
+    const text = await createNote(user, "2026-12-12", { kind: "text", x: 0.3, y: 50 });
+    expect(postit.kind).toBe("postit");
+    expect(text.kind).toBe("text");
+    expect((await listNotes(user, "2026-12-12")).map((n) => n.kind)).toEqual(["postit", "text"]);
+  });
+
   it("salva o texto, move e exclui", async () => {
     const user = await createTestUser();
     const note = await createNote(user, "2026-12-10", { x: 0, y: 0 });
@@ -76,6 +85,9 @@ describe("validação das notas", () => {
     expect(noteCreate.safeParse({ date: "2026-12-10", x: 1.5, y: 100 }).success).toBe(false);
     expect(noteCreate.safeParse({ date: "2026-12-10", x: 0.5, y: -1 }).success).toBe(false);
     expect(noteCreate.safeParse({ date: "2026-12-10", x: 0.5, y: 10.5 }).success).toBe(false);
+    expect(noteCreate.parse({ date: "2026-12-10", x: 0, y: 0 }).kind).toBe("postit");
+    expect(noteCreate.safeParse({ date: "2026-12-10", kind: "text", x: 0, y: 0 }).success).toBe(true);
+    expect(noteCreate.safeParse({ date: "2026-12-10", kind: "desenho", x: 0, y: 0 }).success).toBe(false);
     expect(noteMove.safeParse({ id: randomUUID(), x: 0, y: 0 }).success).toBe(true);
     expect(noteMove.safeParse({ id: "nao-e-uuid", x: 0, y: 0 }).success).toBe(false);
   });

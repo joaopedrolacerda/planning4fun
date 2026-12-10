@@ -53,6 +53,8 @@ test("na faixa da semana, o menu usa o dia clicado (não o dia aberto)", async (
   await gotoHydrated(page, "/dia/2036-02-12");
   const strip = page.getByRole("navigation", { name: "Dias da semana" });
   await openMenu(page, strip.locator('a[data-date="2036-02-14"]'), isMobile);
+  // Só o menu do dia da faixa abre, não o da página.
+  await expect(menuItem(page, "Post-it aqui")).toHaveCount(0);
   await menuItem(page, /quinta-feira, 14 de fevereiro de 2036/).click();
   await createFromMenu(page, "2036-02-14", "Pela faixa");
   // Continua no dia aberto; a quinta ganha a bolinha da tarefa.
@@ -74,11 +76,15 @@ test("na semana e no mês, o menu cria a tarefa no dia clicado", async ({ page, 
   await expect(page.locator('[data-date="2036-03-20"]')).toContainText(isMobile ? "1 tarefa" : "Pelo mês");
 });
 
-test("num espaço vazio da área de notas, o menu também cria tarefa no dia", async ({ page, isMobile }) => {
+test("em qualquer lugar livre da página do dia, o menu também cria texto, post-it ou tarefa", async ({
+  page,
+  isMobile,
+}) => {
   await gotoHydrated(page, "/dia/2036-02-13");
-  await openMenu(page, page.locator("[data-notes-board]"), isMobile);
-  await expect(menuItem(page, "Nova nota aqui")).toBeVisible();
+  await openMenu(page, page.locator("[data-canvas-actions] p").first(), isMobile);
+  await expect(menuItem(page, "Texto aqui")).toBeVisible();
+  await expect(menuItem(page, "Post-it aqui")).toBeVisible();
   await menuItem(page, /Nova tarefa em .*13 de fevereiro de 2036/).click();
-  await createFromMenu(page, "2036-02-13", "Pela área de notas");
-  await expect(page.getByRole("region", { name: "Sem horário" })).toContainText("Pela área de notas");
+  await createFromMenu(page, "2036-02-13", "Pela página");
+  await expect(page.getByRole("region", { name: "Sem horário" })).toContainText("Pela página");
 });

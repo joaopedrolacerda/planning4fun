@@ -1,8 +1,18 @@
 import { expect, type Locator, type Page, test } from "@playwright/test";
 
-import { addDays, createInvite, db, gotoHydrated, login, signUpViaApi, uniqueEmail, userIdByEmail } from "./helpers";
+import {
+  addDays,
+  createInvite,
+  db,
+  gotoHydrated,
+  insertTask,
+  login,
+  signUpViaApi,
+  uniqueEmail,
+  userIdByEmail,
+} from "./helpers";
 
-// Notas soltas do dia (US05, ADR 0009).
+// Textos livres e post-its em qualquer lugar da página do dia (US05, ADR 0009 e 0010).
 
 test.use({ timezoneId: "America/Sao_Paulo" });
 
@@ -28,20 +38,22 @@ function freshDate(testInfo: { workerIndex: number }): string {
 
 const doc = (text: string) => ({ type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text }] }] });
 
-async function insertNote(date: string, text: string, x = 0, y = 16) {
-  await db.query(`insert into daily_note (user_id, date, content, x, y) values ($1, $2, $3, $4, $5)`, [
+// As anotações ficam por cima da página: por padrão, numa altura abaixo do conteúdo do dia.
+async function insertNote(date: string, text: string, x = 0, y = 600, kind = "postit") {
+  await db.query(`insert into daily_note (user_id, date, content, x, y, kind) values ($1, $2, $3, $4, $5, $6)`, [
     userId,
     date,
     JSON.stringify(doc(text)),
     x,
     y,
+    kind,
   ]);
 }
 
-const board = (page: Page) => page.locator("[data-notes-board]");
-const notes = (page: Page) => board(page).locator("[data-note-id]");
+const canvas = (page: Page) => page.locator("[data-day-canvas]");
+const notes = (page: Page) => canvas(page).locator("[data-note-id]");
 const noteWith = (page: Page, text: string) => notes(page).filter({ hasText: text });
-const noteText = (note: Locator) => note.getByRole("textbox", { name: "Nota" });
+const noteText = (note: Locator) => note.getByRole("textbox");
 const tool = (page: Page, name: string) =>
   page.getByRole("toolbar", { name: "Formatação da nota" }).getByRole("button", { name, exact: true });
 
@@ -85,12 +97,19 @@ async function drag(page: Page, from: { x: number; y: number }, to: { x: number;
   await cdp.detach();
 }
 
+/** Um ponto livre da página, logo abaixo dos botões do fim. */
+async function freeSpot(page: Page) {
+  const area = await box(canvas(page));
+  const actions = await box(page.locator("[data-canvas-actions]"));
+  return { x: area.x + 40, y: actions.y + actions.height + 40 };
+}
+
 async function expectSavedAfterTyping(page: Page) {
   await expect(page.getByText("Salvando…")).toBeVisible();
   await expect(page.getByText("Salvo", { exact: true })).toBeVisible();
 }
 
-test("botão direito (ou toque longo) cria a nota no ponto, com formatação, e ela fica lá depois de recarregar", async ({
+test("botão direito (ou toque longo) cria o post-it no ponto, com formatação, e ela fica lá depois de recarregar", async ({
   page,
   isMobile,
 }, testInfo) => {
@@ -98,17 +117,17 @@ test("botão direito (ou toque longo) cria a nota no ponto, com formatação, e 
   await gotoHydrated(page, `/dia/${date}`);
   await expect(notes(page)).toHaveCount(0);
 
-  const area = await box(board(page));
-  const point = { x: area.x + 40, y: area.y + 100 };
+  const point = await freeSpot(page);
   await openMenuAt(page, point, isMobile);
-  await page.getByRole("menuitem", { name: "Nova nota aqui" }).click();
+  await page.getByRole("menuitem", { name: "Post-it aqui" }).click();
 
   // A nota aparece no ponto, já com o foco no texto.
   await expect(notes(page)).toHaveCount(1);
   const created = await box(notes(page).first());
   expect(Math.abs(created.x - point.x)).toBeLessThan(4);
   expect(Math.abs(created.y - point.y)).toBeLessThan(4);
-  await expect(noteText(notes(page).first())).toBeFocused();
+  await expect(notes(page).first()).toHaveAttribute("data-note-kind", "postit");
+  await expect(notes(page).first().getByRole("textbox", { name: "Post-it" })).toBeFocused();
 
   // Atalhos de digitação e barra flutuante ao selecionar.
   await page.keyboard.type("## Planos do dia");
@@ -132,16 +151,16 @@ test("botão direito (ou toque longo) cria a nota no ponto, com formatação, e 
   expect(Math.abs(reloaded.x - created.x)).toBeLessThan(4);
 });
 
-test("várias notas no mesmo dia; o botão Nova nota põe a nota abaixo das outras; outro dispositivo vê igual", async ({
+test("várias anotações no mesmo dia; o botão Novo post-it põe o post-it abaixo das outras; outro dispositivo vê igual", async ({
   page,
   browser,
 }, testInfo) => {
   const date = freshDate(testInfo);
-  await insertNote(date, "Primeira nota", 0.5, 20);
+  await insertNote(date, "Primeira nota", 0.5, 600);
   await gotoHydrated(page, `/dia/${date}`);
   await expect(notes(page)).toHaveCount(1);
 
-  await page.getByRole("button", { name: "Nova nota" }).click();
+  await page.getByRole("button", { name: "Novo post-it" }).click();
   await expect(notes(page)).toHaveCount(2);
   await expect(noteText(notes(page).last())).toBeFocused();
   await page.keyboard.type("Segunda nota");
@@ -162,7 +181,7 @@ test("várias notas no mesmo dia; o botão Nova nota põe a nota abaixo das outr
 
 test("arrastar a alça move a nota, e a posição fica salva", async ({ page, isMobile }, testInfo) => {
   const date = freshDate(testInfo);
-  await insertNote(date, "Vou mudar de lugar", 0, 16);
+  await insertNote(date, "Vou mudar de lugar", 0, 400);
   await gotoHydrated(page, `/dia/${date}`);
   const note = noteWith(page, "Vou mudar de lugar");
   const before = await box(note);
@@ -181,55 +200,55 @@ test("arrastar a alça move a nota, e a posição fica salva", async ({ page, is
 
 test("excluir nota com texto pede confirmação, pelo botão e pelo menu da alça", async ({ page, isMobile }, testInfo) => {
   const date = freshDate(testInfo);
-  await insertNote(date, "Apagar pelo botão", 0, 16);
-  await insertNote(date, "Apagar pelo menu", 0, 200);
+  await insertNote(date, "Apagar pelo botão", 0, 600);
+  await insertNote(date, "Apagar pelo menu", 0, 800);
   await gotoHydrated(page, `/dia/${date}`);
 
   await noteWith(page, "Apagar pelo botão").getByRole("button", { name: "Excluir nota" }).click();
   const dialog = page.getByRole("dialog");
-  await expect(dialog).toContainText("Excluir nota?");
+  await expect(dialog).toContainText("Excluir anotação?");
   await dialog.getByRole("button", { name: "Voltar" }).click();
   await expect(noteWith(page, "Apagar pelo botão")).toBeVisible();
 
   await noteWith(page, "Apagar pelo botão").getByRole("button", { name: "Excluir nota" }).click();
-  await dialog.getByRole("button", { name: "Excluir nota" }).click();
+  await dialog.getByRole("button", { name: "Excluir", exact: true }).click();
   await expect(noteWith(page, "Apagar pelo botão")).toHaveCount(0);
 
   const handle = await box(noteWith(page, "Apagar pelo menu").locator("[data-note-handle]"));
   await openMenuAt(page, { x: handle.x + 30, y: handle.y + handle.height / 2 }, isMobile);
   await page.getByRole("menuitem", { name: "Excluir nota" }).click();
-  await dialog.getByRole("button", { name: "Excluir nota" }).click();
+  await dialog.getByRole("button", { name: "Excluir", exact: true }).click();
   await expect(notes(page)).toHaveCount(0);
 
   await page.reload();
-  await expect(board(page)).toBeVisible();
+  await expect(canvas(page)).toBeVisible();
   await expect(notes(page)).toHaveCount(0);
 });
 
 test("nota deixada vazia some sozinha ao sair dela", async ({ page }, testInfo) => {
   const date = freshDate(testInfo);
   await gotoHydrated(page, `/dia/${date}`);
-  await page.getByRole("button", { name: "Nova nota" }).click();
+  await page.getByRole("button", { name: "Novo post-it" }).click();
   await expect(notes(page)).toHaveCount(1);
 
   // Sai da nota sem escrever nada.
   await page.getByRole("heading", { level: 1 }).click();
   await expect(notes(page)).toHaveCount(0);
   await page.reload();
-  await expect(board(page)).toBeVisible();
+  await expect(canvas(page)).toBeVisible();
   await expect(notes(page)).toHaveCount(0);
 });
 
 test("voltar no navegador mostra as notas e o texto mais recentes", async ({ page }, testInfo) => {
   const date = freshDate(testInfo);
-  await insertNote(date, "Primeira versão", 0, 16);
+  await insertNote(date, "Primeira versão", 0, 600);
   await gotoHydrated(page, `/dia/${date}`);
 
   await noteText(noteWith(page, "Primeira versão")).click();
   await page.keyboard.press("End");
   await page.keyboard.type(" e segunda");
   await expectSavedAfterTyping(page);
-  await page.getByRole("button", { name: "Nova nota" }).click();
+  await page.getByRole("button", { name: "Novo post-it" }).click();
   await expect(noteText(notes(page).last())).toBeFocused();
   await page.keyboard.type("Nota nova");
   await expectSavedAfterTyping(page);
@@ -245,7 +264,7 @@ test("voltar no navegador mostra as notas e o texto mais recentes", async ({ pag
 test("o texto de uma nota mantém o menu do navegador", async ({ page, isMobile }, testInfo) => {
   test.skip(isMobile, "No celular o toque longo no texto seleciona palavras.");
   const date = freshDate(testInfo);
-  await insertNote(date, "Texto copiável", 0, 16);
+  await insertNote(date, "Texto copiável", 0, 600);
   await gotoHydrated(page, `/dia/${date}`);
   await noteText(noteWith(page, "Texto copiável")).click({ button: "right" });
   await expect(page.getByRole("menuitem")).toHaveCount(0);
@@ -253,7 +272,7 @@ test("o texto de uma nota mantém o menu do navegador", async ({ page, isMobile 
 
 test("cada nota tem a sua cor, escolhida na paleta da alça, e usa a letra manuscrita", async ({ page }, testInfo) => {
   const date = freshDate(testInfo);
-  await insertNote(date, "Nota colorida", 0, 16);
+  await insertNote(date, "Nota colorida", 0, 600);
   await gotoHydrated(page, `/dia/${date}`);
   const note = noteWith(page, "Nota colorida");
 
@@ -262,8 +281,8 @@ test("cada nota tem a sua cor, escolhida na paleta da alça, e usa a letra manus
   const font = await noteText(note).evaluate((el) => getComputedStyle(el).fontFamily);
   expect(font.toLowerCase()).toContain("excalifont");
 
-  await note.getByRole("button", { name: "Cor da nota" }).click();
-  const palette = page.getByRole("radiogroup", { name: "Cor da nota" });
+  await note.getByRole("button", { name: "Cor do post-it" }).click();
+  const palette = page.getByRole("radiogroup", { name: "Cor do post-it" });
   await expect(palette.getByRole("radio", { name: "Amarelo" })).toHaveAttribute("aria-checked", "true");
   await palette.getByRole("radio", { name: "Rosa" }).click();
   await expect(palette).toBeHidden();
@@ -277,12 +296,12 @@ test("cada nota tem a sua cor, escolhida na paleta da alça, e usa a letra manus
 test("escolher a cor de uma nota nova e vazia não apaga a nota", async ({ page }, testInfo) => {
   const date = freshDate(testInfo);
   await gotoHydrated(page, `/dia/${date}`);
-  await page.getByRole("button", { name: "Nova nota" }).click();
+  await page.getByRole("button", { name: "Novo post-it" }).click();
   const note = notes(page).first();
   await expect(noteText(note)).toBeFocused();
 
-  await note.getByRole("button", { name: "Cor da nota" }).click();
-  await page.getByRole("radiogroup", { name: "Cor da nota" }).getByRole("radio", { name: "Azul" }).click();
+  await note.getByRole("button", { name: "Cor do post-it" }).click();
+  await page.getByRole("radiogroup", { name: "Cor do post-it" }).getByRole("radio", { name: "Azul" }).click();
   await expect(note).toHaveAttribute("data-note-color", "blue");
   // Volta para o texto, pronta para escrever.
   await expect(noteText(note)).toBeFocused();
@@ -291,4 +310,101 @@ test("escolher a cor de uma nota nova e vazia não apaga a nota", async ({ page 
 
   await page.reload();
   await expect(noteWith(page, "Azul e escrita")).toHaveAttribute("data-note-color", "blue");
+});
+
+test("duplo clique num lugar vazio cria texto livre ali, sem cartão, e ele fica depois de recarregar", async ({
+  page,
+  isMobile,
+}, testInfo) => {
+  test.skip(isMobile, "No celular, o texto livre sai pelo toque longo (teste abaixo).");
+  const date = freshDate(testInfo);
+  await gotoHydrated(page, `/dia/${date}`);
+  const point = await freeSpot(page);
+  await page.mouse.dblclick(point.x, point.y);
+
+  await expect(notes(page)).toHaveCount(1);
+  const text = notes(page).first();
+  await expect(text).toHaveAttribute("data-note-kind", "text");
+  await expect(text).not.toHaveAttribute("data-note-color");
+  await expect(text.getByRole("textbox", { name: "Texto livre" })).toBeFocused();
+  // Sem fundo de post-it nem paleta de cor.
+  expect(await text.evaluate((el) => getComputedStyle(el).backgroundColor)).toBe("rgba(0, 0, 0, 0)");
+  await expect(text.getByRole("button", { name: "Cor do post-it" })).toHaveCount(0);
+  const created = await box(text);
+  expect(Math.abs(created.x - point.x)).toBeLessThan(4);
+  expect(Math.abs(created.y - point.y)).toBeLessThan(4);
+
+  await page.keyboard.type("Lembrar de respirar");
+  await expectSavedAfterTyping(page);
+  await page.reload();
+  const reloaded = noteWith(page, "Lembrar de respirar");
+  await expect(reloaded).toHaveAttribute("data-note-kind", "text");
+  expect(Math.abs((await box(reloaded)).y - created.y)).toBeLessThan(4);
+});
+
+test("duplo clique numa tarefa não cria texto", async ({ page, isMobile }, testInfo) => {
+  test.skip(isMobile, "Duplo clique é do computador.");
+  const date = freshDate(testInfo);
+  await insertTask(userId, { title: "Tarefa intocada", date });
+  await gotoHydrated(page, `/dia/${date}`);
+  await page.getByText("Tarefa intocada").dblclick();
+  await page.waitForTimeout(500);
+  await expect(notes(page)).toHaveCount(0);
+});
+
+test("o menu da página cria texto livre (toque longo no celular)", async ({ page, isMobile }, testInfo) => {
+  const date = freshDate(testInfo);
+  await gotoHydrated(page, `/dia/${date}`);
+  await openMenuAt(page, await freeSpot(page), isMobile);
+  await page.getByRole("menuitem", { name: "Texto aqui" }).click();
+  await expect(notes(page).first()).toHaveAttribute("data-note-kind", "text");
+  await expect(noteText(notes(page).first())).toBeFocused();
+  await page.keyboard.type("Escrito à mão");
+  await expectSavedAfterTyping(page);
+  await page.getByRole("button", { name: "Novo texto" }).click();
+  await expect(notes(page)).toHaveCount(2);
+  await expect(notes(page).last()).toHaveAttribute("data-note-kind", "text");
+});
+
+test("um post-it pode ficar por cima das tarefas, e a tarefa continua lá", async ({ page, isMobile }, testInfo) => {
+  const date = freshDate(testInfo);
+  await insertTask(userId, { title: "Tarefa embaixo do post-it", date });
+  await gotoHydrated(page, `/dia/${date}`);
+  const tasks = page.locator("[data-day-tasks]");
+  const area = await box(tasks);
+  await openMenuAt(page, { x: area.x + area.width - 40, y: area.y + 8 }, isMobile);
+  await page.getByRole("menuitem", { name: "Post-it aqui" }).click();
+  await expect(notes(page)).toHaveCount(1);
+  await page.keyboard.type("Lembrete em cima da tarefa");
+  await expectSavedAfterTyping(page);
+
+  // O post-it cobre a área das tarefas.
+  const note = await box(notes(page).first());
+  expect(note.y).toBeLessThan(area.y + area.height);
+  expect(note.y + note.height).toBeGreaterThan(area.y);
+
+  await page.reload();
+  await expect(noteWith(page, "Lembrete em cima da tarefa")).toBeVisible();
+  await expect(page.getByText("Tarefa embaixo do post-it")).toBeVisible();
+});
+
+test("a alça do texto livre aparece ao passar o mouse e move o texto", async ({ page, isMobile }, testInfo) => {
+  test.skip(isMobile, "Passar o mouse é do computador.");
+  const date = freshDate(testInfo);
+  await insertNote(date, "Texto que muda de lugar", 0.1, 600, "text");
+  await gotoHydrated(page, `/dia/${date}`);
+  const text = noteWith(page, "Texto que muda de lugar");
+  const handle = text.locator("[data-note-handle]");
+  await expect(handle).toHaveCSS("opacity", "0");
+  await text.hover();
+  await expect(handle).toHaveCSS("opacity", "1");
+
+  const before = await box(text);
+  const h = await box(handle);
+  await drag(page, { x: h.x + 10, y: h.y + h.height / 2 }, { x: h.x + 70, y: h.y + h.height / 2 + 80 }, false);
+  await expect(page.getByText("Salvo", { exact: true })).toBeVisible();
+  await page.reload();
+  const after = await box(noteWith(page, "Texto que muda de lugar"));
+  expect(Math.abs(after.y - (before.y + 80))).toBeLessThan(6);
+  expect(Math.abs(after.x - (before.x + 60))).toBeLessThan(6);
 });
