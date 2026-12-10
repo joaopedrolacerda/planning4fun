@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import { isDateString } from "./dates";
+import { NOTE_COLOR_KEYS } from "./note-colors";
 
 /** Cores sugeridas para categorias e tarefas (também dá para escolher outra). */
 export const COLOR_PALETTE = [
@@ -90,3 +91,4 @@ export const noteCreate = z.object({ date: dateString, ...notePosition });
 export const noteContentSave = z.object({ id, content: noteContent });
 export const noteMove = z.object({ id, ...notePosition });
 export const noteId = z.object({ id });
+export const noteRecolor = z.object({ id, color: z.enum(NOTE_COLOR_KEYS, "Cor inválida.") });

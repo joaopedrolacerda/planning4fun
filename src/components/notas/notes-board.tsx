@@ -4,12 +4,13 @@ import { Plus, StickyNote } from "lucide-react";
 import { type MouseEvent, type PointerEvent, useCallback, useRef, useState } from "react";
 import { toast } from "sonner";
 
-import { createNoteAction, deleteNoteAction, moveNoteAction } from "@/actions/notes";
+import { createNoteAction, deleteNoteAction, moveNoteAction, recolorNoteAction } from "@/actions/notes";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { useTaskDialogs } from "@/components/tarefas/task-dialogs";
 import { Button } from "@/components/ui/button";
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger } from "@/components/ui/context-menu";
 import { type DateString, formatDayLong } from "@/lib/dates";
+import { DEFAULT_NOTE_COLOR, isNoteColor, type NoteColor } from "@/lib/note-colors";
 import { NOTE_MAX_Y, type NotePosition } from "@/lib/validation";
 
 import { type SaveStatus } from "./note-autosave";
@@ -59,8 +60,11 @@ export function NotesBoard({ date, notes: initialNotes }: Props) {
       toast.error(result.error);
       return;
     }
-    const { id, x, y, updatedAt } = result.data;
-    setNotes((current) => [...current, { id, x, y, content: null, updatedAt }]);
+    const { id, x, y, color, updatedAt } = result.data;
+    setNotes((current) => [
+      ...current,
+      { id, x, y, color: isNoteColor(color) ? color : DEFAULT_NOTE_COLOR, content: null, updatedAt },
+    ]);
     setAutoFocusId(id);
     setTopId(id);
     setStatus("saved");
@@ -82,6 +86,14 @@ export function NotesBoard({ date, notes: initialNotes }: Props) {
     setNotes((current) => current.map((note) => (note.id === id ? { ...note, ...position } : note)));
     setStatus("pending");
     const result = await moveNoteAction({ id, ...position });
+    setStatus(result.ok ? "saved" : "error");
+    if (!result.ok) toast.error(result.error);
+  }
+
+  async function recolor(id: string, color: NoteColor) {
+    setNotes((current) => current.map((note) => (note.id === id ? { ...note, color } : note)));
+    setStatus("pending");
+    const result = await recolorNoteAction({ id, color });
     setStatus(result.ok ? "saved" : "error");
     if (!result.ok) toast.error(result.error);
   }
@@ -154,6 +166,7 @@ export function NotesBoard({ date, notes: initialNotes }: Props) {
               onFocus={setTopId}
               onStatus={setStatus}
               onMove={move}
+              onRecolor={recolor}
               onDelete={requestDelete}
               onHeight={onHeight}
             />

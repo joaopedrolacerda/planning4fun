@@ -250,3 +250,45 @@ test("o texto de uma nota mantém o menu do navegador", async ({ page, isMobile 
   await noteText(noteWith(page, "Texto copiável")).click({ button: "right" });
   await expect(page.getByRole("menuitem")).toHaveCount(0);
 });
+
+test("cada nota tem a sua cor, escolhida na paleta da alça, e usa a letra manuscrita", async ({ page }, testInfo) => {
+  const date = freshDate(testInfo);
+  await insertNote(date, "Nota colorida", 0, 16);
+  await gotoHydrated(page, `/dia/${date}`);
+  const note = noteWith(page, "Nota colorida");
+
+  // Começa amarela, com a fonte do Excalidraw.
+  await expect(note).toHaveAttribute("data-note-color", "yellow");
+  const font = await noteText(note).evaluate((el) => getComputedStyle(el).fontFamily);
+  expect(font.toLowerCase()).toContain("excalifont");
+
+  await note.getByRole("button", { name: "Cor da nota" }).click();
+  const palette = page.getByRole("radiogroup", { name: "Cor da nota" });
+  await expect(palette.getByRole("radio", { name: "Amarelo" })).toHaveAttribute("aria-checked", "true");
+  await palette.getByRole("radio", { name: "Rosa" }).click();
+  await expect(palette).toBeHidden();
+  await expect(note).toHaveAttribute("data-note-color", "pink");
+  await expect(page.getByText("Salvo", { exact: true })).toBeVisible();
+
+  await page.reload();
+  await expect(noteWith(page, "Nota colorida")).toHaveAttribute("data-note-color", "pink");
+});
+
+test("escolher a cor de uma nota nova e vazia não apaga a nota", async ({ page }, testInfo) => {
+  const date = freshDate(testInfo);
+  await gotoHydrated(page, `/dia/${date}`);
+  await page.getByRole("button", { name: "Nova nota" }).click();
+  const note = notes(page).first();
+  await expect(noteText(note)).toBeFocused();
+
+  await note.getByRole("button", { name: "Cor da nota" }).click();
+  await page.getByRole("radiogroup", { name: "Cor da nota" }).getByRole("radio", { name: "Azul" }).click();
+  await expect(note).toHaveAttribute("data-note-color", "blue");
+  // Volta para o texto, pronta para escrever.
+  await expect(noteText(note)).toBeFocused();
+  await page.keyboard.type("Azul e escrita");
+  await expectSavedAfterTyping(page);
+
+  await page.reload();
+  await expect(noteWith(page, "Azul e escrita")).toHaveAttribute("data-note-color", "blue");
+});

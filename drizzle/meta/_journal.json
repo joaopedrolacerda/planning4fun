@@ -15,6 +15,13 @@
       "when": 1796914981798,
       "tag": "0001_wealthy_tempest",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796916693021,
+      "tag": "0002_smooth_bug",
+      "breakpoints": true
     }
   ]
 }

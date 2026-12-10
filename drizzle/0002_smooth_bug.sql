@@ -1,0 +1,1 @@
+ALTER TABLE "daily_note" ADD COLUMN "color" text DEFAULT 'yellow' NOT NULL;

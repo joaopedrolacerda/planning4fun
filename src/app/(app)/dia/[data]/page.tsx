@@ -13,6 +13,7 @@ import { OverdueSection } from "@/components/tarefas/overdue";
 import { TaskItem } from "@/components/tarefas/task-item";
 import { type CalendarContext, dayHref } from "@/lib/calendar-routes";
 import { addDaysTo, capitalize, formatDayLong, isDateString, weekRange } from "@/lib/dates";
+import { DEFAULT_NOTE_COLOR, isNoteColor } from "@/lib/note-colors";
 import { groupByDate, type TaskView, toTaskView } from "@/lib/task-view";
 import { requireSession } from "@/server/auth";
 import { listNotes } from "@/server/notes";
@@ -76,6 +77,7 @@ export default async function DayPage({ params }: PageProps<"/dia/[data]">) {
             id: note.id,
             x: note.x,
             y: note.y,
+            color: isNoteColor(note.color) ? note.color : DEFAULT_NOTE_COLOR,
             content: note.content as JSONContent,
             updatedAt: note.updatedAt.toISOString(),
           }))}

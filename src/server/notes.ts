@@ -2,6 +2,7 @@ import "server-only";
 
 import { and, asc, eq } from "drizzle-orm";
 
+import type { NoteColor } from "@/lib/note-colors";
 import type { NoteContent, NotePosition } from "@/lib/validation";
 
 import { getDb } from "./db";
@@ -47,6 +48,16 @@ export async function moveNote(userId: string, id: string, position: NotePositio
     .where(and(eq(dailyNote.id, id), eq(dailyNote.userId, userId)))
     .returning();
   return moved ?? null;
+}
+
+/** Retorna `null` se a nota não existir ou for de outro usuário. */
+export async function recolorNote(userId: string, id: string, color: NoteColor): Promise<DailyNote | null> {
+  const [recolored] = await getDb()
+    .update(dailyNote)
+    .set({ color, updatedAt: new Date() })
+    .where(and(eq(dailyNote.id, id), eq(dailyNote.userId, userId)))
+    .returning();
+  return recolored ?? null;
 }
 
 /** Retorna `false` se a nota não existir ou for de outro usuário. */

@@ -2,8 +2,8 @@ import { randomUUID } from "node:crypto";
 
 import { describe, expect, it } from "vitest";
 
-import { NOTE_MAX_BYTES, noteContent, noteCreate, noteMove } from "@/lib/validation";
-import { createNote, deleteNote, listNotes, moveNote, saveNoteContent } from "@/server/notes";
+import { NOTE_MAX_BYTES, noteContent, noteCreate, noteMove, noteRecolor } from "@/lib/validation";
+import { createNote, deleteNote, listNotes, moveNote, recolorNote, saveNoteContent } from "@/server/notes";
 
 import { createTestUser } from "./db-helpers";
 
@@ -37,6 +37,9 @@ describe("notas soltas", () => {
     expect(moved).toMatchObject({ x: 0.5, y: 120 });
     expect(moved?.content).toEqual(doc("lembrar"));
 
+    expect(note.color).toBe("yellow");
+    expect(await recolorNote(user, note.id, "pink")).toMatchObject({ color: "pink", x: 0.5, y: 120 });
+
     expect(await deleteNote(user, note.id)).toBe(true);
     expect(await listNotes(user, "2026-12-10")).toEqual([]);
     expect(await deleteNote(user, note.id)).toBe(false);
@@ -51,6 +54,7 @@ describe("notas soltas", () => {
     expect(await listNotes(bia, "2026-12-10")).toEqual([]);
     expect(await saveNoteContent(bia, daAna.id, doc("invadida"))).toBeNull();
     expect(await moveNote(bia, daAna.id, { x: 0.9, y: 999 })).toBeNull();
+    expect(await recolorNote(bia, daAna.id, "blue")).toBeNull();
     expect(await deleteNote(bia, daAna.id)).toBe(false);
 
     const [intacta] = await listNotes(ana, "2026-12-10");
@@ -74,5 +78,11 @@ describe("validação das notas", () => {
     expect(noteCreate.safeParse({ date: "2026-12-10", x: 0.5, y: 10.5 }).success).toBe(false);
     expect(noteMove.safeParse({ id: randomUUID(), x: 0, y: 0 }).success).toBe(true);
     expect(noteMove.safeParse({ id: "nao-e-uuid", x: 0, y: 0 }).success).toBe(false);
+  });
+
+  it("cor: só as da paleta", () => {
+    expect(noteRecolor.safeParse({ id: randomUUID(), color: "green" }).success).toBe(true);
+    expect(noteRecolor.safeParse({ id: randomUUID(), color: "#ff0000" }).success).toBe(false);
+    expect(noteRecolor.safeParse({ id: randomUUID(), color: "red" }).success).toBe(false);
   });
 });

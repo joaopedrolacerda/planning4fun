@@ -5,11 +5,14 @@ import { Placeholder } from "@tiptap/extensions";
 import { EditorContent, type JSONContent, useEditor } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import { useDrag } from "@use-gesture/react";
-import { GripHorizontal, Trash2, X } from "lucide-react";
+import { Check, GripHorizontal, Palette, Trash2, X } from "lucide-react";
 import { type RefObject, type SyntheticEvent, useEffect, useRef, useState } from "react";
 
-import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger } from "@/components/ui/context-menu";
+import { excalifont } from "@/app/fonts/excalifont";
 import { Button } from "@/components/ui/button";
+import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger } from "@/components/ui/context-menu";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { NOTE_COLOR_KEYS, NOTE_COLORS, type NoteColor } from "@/lib/note-colors";
 import type { NotePosition } from "@/lib/validation";
 import { cn } from "@/lib/utils";
 
@@ -21,6 +24,7 @@ export const NOTE_WIDTH = 256;
 
 export type NoteView = NotePosition & {
   id: string;
+  color: NoteColor;
   content: JSONContent | null;
   updatedAt: string | null;
 };
@@ -35,6 +39,7 @@ type Props = {
   onStatus: (status: SaveStatus) => void;
   /** Posição nova (em coordenadas da área), já limitada. */
   onMove: (id: string, position: NotePosition) => void;
+  onRecolor: (id: string, color: NoteColor) => void;
   /** Pedido de exclusão. `discardPending` descarta o texto ainda não salvo; chamar ao confirmar. */
   onDelete: (id: string, hasText: boolean, discardPending: () => void) => void;
   onHeight: (id: string, height: number) => void;
@@ -53,8 +58,21 @@ export function clampPosition(left: number, top: number, boardWidth: number): No
   };
 }
 
-export function LooseNote({ note, boardRef, autoFocus, onTop, onFocus, onStatus, onMove, onDelete, onHeight }: Props) {
+export function LooseNote({
+  note,
+  boardRef,
+  autoFocus,
+  onTop,
+  onFocus,
+  onStatus,
+  onMove,
+  onRecolor,
+  onDelete,
+  onHeight,
+}: Props) {
   const rootRef = useRef<HTMLDivElement>(null);
+  // Com a paleta de cor aberta, o foco sai do texto, mas a nota não deve sumir.
+  const pickingColorRef = useRef(false);
   const [autosave] = useState(() => new NoteAutosave(note.id, onStatus));
   const [initial] = useState(() => startingContent(note.id, note.content, note.updatedAt));
 
@@ -79,7 +97,7 @@ export function LooseNote({ note, boardRef, autoFocus, onTop, onFocus, onStatus,
         role: "textbox",
         "aria-multiline": "true",
         "aria-label": "Nota",
-        class: "note-content min-h-12 px-3 pb-3 text-sm outline-none",
+        class: "note-content min-h-12 px-3 pb-3 text-base leading-snug outline-none",
       },
     },
     // O ProseMirror cria `attrs` sem protótipo, que a serialização das Server Actions
@@ -89,7 +107,8 @@ export function LooseNote({ note, boardRef, autoFocus, onTop, onFocus, onStatus,
     onBlur: ({ editor }) => {
       // Nota deixada vazia some ao sair dela (mas não só por trocar de aba ou janela).
       setTimeout(() => {
-        if (!document.hasFocus() || editor.isDestroyed || editor.isFocused || !editor.isEmpty) return;
+        if (!document.hasFocus() || pickingColorRef.current) return;
+        if (editor.isDestroyed || editor.isFocused || !editor.isEmpty) return;
         onDelete(note.id, false, () => autosave.cancel());
       }, 0);
     },
@@ -149,8 +168,12 @@ export function LooseNote({ note, boardRef, autoFocus, onTop, onFocus, onStatus,
       onContextMenu={keepInsideNote}
       onPointerDown={keepInsideNote}
       onTouchStart={keepInsideNote}
+      data-note-color={note.color}
       className={cn(
-        "group/note absolute flex select-text flex-col rounded-lg bg-amber-50 shadow-sm ring-1 ring-amber-900/10 dark:bg-amber-950/40 dark:ring-amber-100/10",
+        // Post-it: fundo da cor escolhida, sombra suave e letra manuscrita (Excalifont).
+        "group/note absolute flex select-text flex-col rounded-md text-stone-800 shadow-[0_1px_2px_rgb(0_0_0/0.08),0_10px_20px_-12px_rgb(0_0_0/0.35)] transition-shadow focus-within:shadow-[0_2px_4px_rgb(0_0_0/0.1),0_16px_28px_-12px_rgb(0_0_0/0.45)] dark:text-stone-100",
+        NOTE_COLORS[note.color].className,
+        excalifont.className,
         onTop ? "z-20" : "z-10",
       )}
       style={{
@@ -168,6 +191,16 @@ export function LooseNote({ note, boardRef, autoFocus, onTop, onFocus, onStatus,
           className="flex h-7 cursor-grab touch-none items-center justify-between rounded-t-lg px-1 text-muted-foreground/60 active:cursor-grabbing group-hover/note:text-muted-foreground"
         >
           <GripHorizontal aria-hidden className="ml-1 size-4" />
+          <span className="flex items-center">
+          <ColorPicker
+            color={note.color}
+            onOpenChange={(open) => {
+              pickingColorRef.current = open;
+              // Ao fechar a paleta, volta para o texto.
+              if (!open) editor?.commands.focus("end");
+            }}
+            onChange={(color) => onRecolor(note.id, color)}
+          />
           <Button
             type="button"
             variant="ghost"
@@ -179,6 +212,7 @@ export function LooseNote({ note, boardRef, autoFocus, onTop, onFocus, onStatus,
           >
             <X />
           </Button>
+          </span>
         </ContextMenuTrigger>
         <ContextMenuContent>
           <ContextMenuItem variant="destructive" onClick={requestDelete}>
@@ -197,5 +231,64 @@ export function LooseNote({ note, boardRef, autoFocus, onTop, onFocus, onStatus,
         <div className="min-h-12" aria-hidden />
       )}
     </div>
+  );
+}
+
+/** Botão "Cor da nota" na alça: abre a paleta dos post-its. */
+function ColorPicker({
+  color,
+  onChange,
+  onOpenChange,
+}: {
+  color: NoteColor;
+  onChange: (color: NoteColor) => void;
+  onOpenChange: (open: boolean) => void;
+}) {
+  const [open, setOpenState] = useState(false);
+  const setOpen = (value: boolean) => {
+    setOpenState(value);
+    onOpenChange(value);
+  };
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger
+        render={
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-xs"
+            aria-label="Cor da nota"
+            title="Cor da nota"
+            className="opacity-60 group-hover/note:opacity-100 focus-visible:opacity-100"
+          />
+        }
+      >
+        <Palette />
+      </PopoverTrigger>
+      <PopoverContent className="w-auto p-2" align="end">
+        <div role="radiogroup" aria-label="Cor da nota" className="flex gap-1.5">
+          {NOTE_COLOR_KEYS.map((key) => (
+            <button
+              key={key}
+              type="button"
+              role="radio"
+              aria-checked={key === color}
+              aria-label={NOTE_COLORS[key].label}
+              title={NOTE_COLORS[key].label}
+              onClick={() => {
+                onChange(key);
+                setOpen(false);
+              }}
+              className={cn(
+                "flex size-7 items-center justify-center rounded-full ring-1 ring-foreground/15 transition-transform outline-none hover:scale-110 focus-visible:ring-3 focus-visible:ring-ring/50",
+                NOTE_COLORS[key].className,
+              )}
+            >
+              {key === color && <Check aria-hidden className="size-4 text-foreground/70" />}
+            </button>
+          ))}
+        </div>
+      </PopoverContent>
+    </Popover>
   );
 }

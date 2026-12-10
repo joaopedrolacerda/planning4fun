@@ -86,6 +86,7 @@ export const dailyNote = pgTable(
       .references(() => user.id, { onDelete: "cascade" }),
     date: date("date", { mode: "string" }).notNull(), // YYYY-MM-DD
     content: jsonb("content").notNull(), // documento do Tiptap
+    color: text("color").default("yellow").notNull(), // nome na paleta (src/lib/note-colors.ts)
     // Posição na área de notas do dia (ADR 0009): x em fração da largura (0 a 1), y em px.
     x: real("x").default(0).notNull(),
     y: integer("y").default(0).notNull(),
