@@ -1,9 +1,11 @@
+import type { JSONContent } from "@tiptap/react";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 
 import { CalendarHeader } from "@/components/calendario/calendar-header";
 import { TodayBadge } from "@/components/calendario/today-badge";
 import { ZoomGesture } from "@/components/calendario/zoom-gesture";
+import { DailyNoteEditor } from "@/components/notas/daily-note-editor";
 import { NewTaskButton } from "@/components/tarefas/new-task-button";
 import { OverdueSection } from "@/components/tarefas/overdue";
 import { TaskItem } from "@/components/tarefas/task-item";
@@ -11,6 +13,7 @@ import { type CalendarContext, dayHref } from "@/lib/calendar-routes";
 import { addDaysTo, capitalize, formatDayLong, isDateString } from "@/lib/dates";
 import { type TaskView, toTaskView } from "@/lib/task-view";
 import { requireSession } from "@/server/auth";
+import { getNote } from "@/server/notes";
 import { listOverdueTasks, listTasks } from "@/server/tasks";
 
 export async function generateMetadata({ params }: PageProps<"/dia/[data]">): Promise<Metadata> {
@@ -25,9 +28,10 @@ export default async function DayPage({ params }: PageProps<"/dia/[data]">) {
   const context: CalendarContext = { view: "dia", date, start: date, end: date };
 
   // As atrasadas (pendentes antes deste dia) só aparecem se este dia for hoje no navegador.
-  const [tasks, overdue] = await Promise.all([
+  const [tasks, overdue, note] = await Promise.all([
     listTasks(user.id, date, date).then((list) => list.map(toTaskView)),
     listOverdueTasks(user.id, date).then((list) => list.map(toTaskView)),
+    getNote(user.id, date),
   ]);
   const timed = tasks.filter((t) => t.time);
   const untimed = tasks.filter((t) => !t.time);
@@ -54,7 +58,12 @@ export default async function DayPage({ params }: PageProps<"/dia/[data]">) {
           </>
         )}
 
-        {/* A nota diária entra na T030. */}
+        <DailyNoteEditor
+          key={date}
+          date={date}
+          content={(note?.content as JSONContent | undefined) ?? null}
+          updatedAt={note?.updatedAt.toISOString() ?? null}
+        />
       </div>
       <NewTaskButton context={context} />
     </ZoomGesture>

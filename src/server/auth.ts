@@ -39,10 +39,36 @@ function googleProvider() {
   };
 }
 
+/**
+ * Rotas HTTP do plugin `admin` que o app não usa. O plugin fica só pelo campo `role`;
+ * convites e checagem de admin são nossos (`requireAdmin`). Bloquear as rotas garante
+ * a US08: o admin não consegue se passar por outro usuário (impersonate) nem ver,
+ * editar ou criar contas fora do fluxo de convite. O Better Auth compara o caminho
+ * exato, por isso a lista completa.
+ */
+export const DISABLED_ADMIN_PATHS = [
+  "/admin/ban-user",
+  "/admin/create-user",
+  "/admin/get-user",
+  "/admin/has-permission",
+  "/admin/impersonate-user",
+  "/admin/list-user-sessions",
+  "/admin/list-users",
+  "/admin/remove-user",
+  "/admin/revoke-user-session",
+  "/admin/revoke-user-sessions",
+  "/admin/set-role",
+  "/admin/set-user-password",
+  "/admin/stop-impersonating",
+  "/admin/unban-user",
+  "/admin/update-user",
+];
+
 // BETTER_AUTH_SECRET e BETTER_AUTH_URL são lidas do ambiente pelo próprio Better Auth.
 function createAuth() {
   return betterAuth({
     appName: "planner4fun",
+    disabledPaths: DISABLED_ADMIN_PATHS,
     database: drizzleAdapter(getDb(), { provider: "pg", schema }),
     emailAndPassword: {
       enabled: true,
@@ -74,7 +100,7 @@ function createAuth() {
       },
     },
     plugins: [
-      admin(), // campo `role` (user/admin) e ações de admin
+      admin(), // só pelo campo `role` (user/admin); as rotas dele estão bloqueadas acima
       nextCookies(), // precisa ser o último: grava os cookies de sessão em Server Actions
     ],
   });

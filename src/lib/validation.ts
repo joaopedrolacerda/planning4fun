@@ -63,3 +63,19 @@ export type TaskInput = z.infer<typeof taskInput>;
 export const taskUpdate = taskInput.extend({ id });
 export const taskId = z.object({ id });
 export const taskMigrate = z.object({ id, toDate: dateString });
+
+// Nota diária: documento do Tiptap (JSON). O conteúdo é renderizado só pelo
+// próprio editor, então basta garantir a forma de documento e um tamanho máximo.
+export const NOTE_MAX_BYTES = 200_000;
+
+const noteDoc = z
+  .object({ type: z.literal("doc"), content: z.array(z.record(z.string(), z.unknown())).optional() })
+  .passthrough();
+
+export const noteContent = noteDoc.refine(
+  (doc) => new TextEncoder().encode(JSON.stringify(doc)).length <= NOTE_MAX_BYTES,
+  "A nota ficou grande demais.",
+);
+export type NoteContent = z.infer<typeof noteContent>;
+
+export const noteSave = z.object({ date: dateString, content: noteContent });
