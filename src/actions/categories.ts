@@ -13,14 +13,17 @@ function refresh() {
   revalidatePath("/", "layout");
 }
 
-export async function createCategoryAction(input: unknown): Promise<ActionResult> {
+export type CreatedCategory = { id: string; name: string; color: string; icon: string };
+
+export async function createCategoryAction(input: unknown): Promise<ActionResult<CreatedCategory>> {
   const { user } = await requireSession();
   const parsed = categoryInput.safeParse(input);
   if (!parsed.success) return validationError(parsed.error);
 
-  await createCategory(user.id, parsed.data);
+  const { id, name, color, icon } = await createCategory(user.id, parsed.data);
   refresh();
-  return { ok: true, data: undefined };
+  // Devolve a categoria para o modal da tarefa já escolher a nova.
+  return { ok: true, data: { id, name, color, icon } };
 }
 
 export async function updateCategoryAction(input: unknown): Promise<ActionResult> {

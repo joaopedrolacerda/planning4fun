@@ -60,3 +60,10 @@ export function hasOverdue(date: DateString, tasks: TaskView[] | undefined, toda
 }
 
 export const PRIORITY_LABEL: Record<TaskPriority, string> = { low: "Baixa", medium: "Média", high: "Alta" };
+
+/** Cor de cada prioridade: no texto (bolinha e marcador) e no botão escolhido do modal. */
+export const PRIORITY_COLOR: Record<TaskPriority, { text: string; selected: string }> = {
+  high: { text: "text-red-600 dark:text-red-400", selected: "bg-red-600 text-white" },
+  medium: { text: "text-amber-600 dark:text-amber-400", selected: "bg-amber-500 text-white dark:bg-amber-600" },
+  low: { text: "text-sky-600 dark:text-sky-400", selected: "bg-sky-600 text-white" },
+};

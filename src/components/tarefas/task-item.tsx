@@ -16,7 +16,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { dayHref } from "@/lib/calendar-routes";
 import { type DateString, parseDate } from "@/lib/dates";
-import { displayColor, displayIcon, PRIORITY_LABEL, type TaskView } from "@/lib/task-view";
+import { displayColor, displayIcon, PRIORITY_COLOR, PRIORITY_LABEL, type TaskView } from "@/lib/task-view";
 import { cn } from "@/lib/utils";
 
 import { useTaskDialogs } from "./task-dialogs";
@@ -26,11 +26,7 @@ const shortDate = new Intl.DateTimeFormat("pt-BR", { day: "2-digit", month: "2-d
 /** Símbolos do bullet journal. */
 const BULLET = { pending: "•", done: "✕", cancelled: "•", migrated: ">" } as const;
 
-const PRIORITY_MARK = {
-  high: { text: "!!!", className: "text-red-600 dark:text-red-400" },
-  medium: { text: "!!", className: "text-amber-600 dark:text-amber-400" },
-  low: { text: "!", className: "text-sky-600 dark:text-sky-400" },
-} as const;
+const PRIORITY_MARK = { high: "!!!", medium: "!!", low: "!" } as const;
 
 type Props = {
   task: TaskView;
@@ -78,10 +74,11 @@ export function TaskItem({ task, compact, overdueToday }: Props) {
         title={canToggle ? toggleLabel : undefined}
         className={cn(
           "flex shrink-0 items-center justify-center rounded-full font-bold leading-none",
-          compact ? "size-5 text-sm" : "size-7 text-lg",
+          compact ? "size-6 text-lg" : "size-8 text-2xl",
           canToggle && "hover:bg-muted",
-          task.status === "done" && "text-muted-foreground",
-          task.status === "migrated" && "text-muted-foreground",
+          // A bolinha pendente fica na cor da prioridade; feita, cancelada ou migrada fica apagada.
+          task.status === "pending" && task.priority && PRIORITY_COLOR[task.priority].text,
+          task.status !== "pending" && "text-muted-foreground",
         )}
       >
         {BULLET[task.status]}
@@ -129,9 +126,9 @@ export function TaskItem({ task, compact, overdueToday }: Props) {
       {task.priority && (
         <span
           title={`Prioridade ${PRIORITY_LABEL[task.priority].toLowerCase()}`}
-          className={cn("shrink-0 font-bold", PRIORITY_MARK[task.priority].className)}
+          className={cn("shrink-0 font-bold", PRIORITY_COLOR[task.priority].text)}
         >
-          <span aria-hidden>{PRIORITY_MARK[task.priority].text}</span>
+          <span aria-hidden>{PRIORITY_MARK[task.priority]}</span>
           <span className="sr-only">Prioridade {PRIORITY_LABEL[task.priority].toLowerCase()}</span>
         </span>
       )}

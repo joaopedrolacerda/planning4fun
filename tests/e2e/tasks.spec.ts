@@ -135,6 +135,64 @@ test("tarefas com horário em ordem de hora, sem horário à parte, e prioridade
   await expect(task(page, "Academia")).toContainText("!!!");
   await expect(task(page, "Academia").getByText("Prioridade alta")).toBeAttached();
   await expect(task(page, "Ler").getByText("Prioridade baixa")).toBeAttached();
+
+  // A bolinha fica na cor da prioridade (vermelha na alta, azul na baixa) e sem cor sem prioridade.
+  const bullet = (title: string) => page.getByRole("button", { name: `Marcar como feita: ${title}` });
+  await expect(bullet("Academia")).toHaveClass(/text-red-600/);
+  await expect(bullet("Ler")).toHaveClass(/text-sky-600/);
+  await expect(bullet("Sem hora")).not.toHaveClass(/text-(red|amber|sky)-600/);
+  const size = await bullet("Sem hora").boundingBox();
+  expect(size!.width).toBeGreaterThanOrEqual(32);
+});
+
+test("no modal, o botão da prioridade escolhida fica na cor dela", async ({ page }, testInfo) => {
+  const date = freshFutureDate(testInfo);
+  await gotoHydrated(page, `/dia/${date}`);
+  await page.getByRole("button", { name: "Nova tarefa" }).click();
+  const dialog = page.getByRole("dialog");
+  const priorities = dialog.getByRole("radiogroup", { name: "Prioridade" });
+  await priorities.getByRole("radio", { name: "Alta" }).click();
+  await expect(priorities.getByRole("radio", { name: "Alta" })).toHaveAttribute("aria-checked", "true");
+  await expect(priorities.getByRole("radio", { name: "Alta" })).toHaveClass(/bg-red-600/);
+  await priorities.getByRole("radio", { name: "Baixa" }).click();
+  await expect(priorities.getByRole("radio", { name: "Baixa" })).toHaveClass(/bg-sky-600/);
+  await expect(priorities.getByRole("radio", { name: "Alta" })).not.toHaveClass(/bg-red-600/);
+});
+
+test("criar categoria pelo modal da tarefa: ela já fica escolhida e aparece em Categorias", async ({
+  page,
+}, testInfo) => {
+  const date = freshFutureDate(testInfo);
+  const name = `Cat ${testInfo.workerIndex}-${testInfo.project.name}-${Date.now()}`;
+  await gotoHydrated(page, `/dia/${date}`);
+  await page.getByRole("button", { name: "Nova tarefa" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("Título").fill("Tarefa com categoria nova");
+
+  // Cancelar volta ao campo como estava.
+  await dialog.getByLabel("Categoria", { exact: true }).selectOption({ label: "+ Nova categoria" });
+  await dialog.getByRole("group", { name: "Nova categoria" }).getByRole("button", { name: "Cancelar" }).click();
+  await expect(dialog.getByLabel("Categoria", { exact: true })).toHaveValue("");
+
+  await dialog.getByLabel("Categoria", { exact: true }).selectOption({ label: "+ Nova categoria" });
+  const form = dialog.getByRole("group", { name: "Nova categoria" });
+  await expect(form.getByLabel("Nome da categoria")).toBeFocused();
+  // Sem nome, a categoria não é criada (e a tarefa não é salva).
+  await form.getByRole("button", { name: "Criar categoria" }).click();
+  await expect(form.getByRole("alert")).toBeVisible();
+
+  await form.getByLabel("Nome da categoria").fill(name);
+  await form.getByRole("button", { name: "Usar 📚" }).click();
+  await form.getByLabel("Nome da categoria").press("Enter"); // Enter cria a categoria, não salva a tarefa
+  await expect(form).toBeHidden();
+  await expect(dialog.getByLabel("Categoria", { exact: true }).locator("option:checked")).toHaveText(`📚 ${name}`);
+
+  await dialog.getByRole("button", { name: "Salvar" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(task(page, "Tarefa com categoria nova")).toContainText(name);
+
+  await page.goto("/categorias");
+  await expect(page.getByText(name)).toBeVisible();
 });
 
 test("concluir, voltar para pendente, cancelar, reabrir e excluir", async ({ page }, testInfo) => {

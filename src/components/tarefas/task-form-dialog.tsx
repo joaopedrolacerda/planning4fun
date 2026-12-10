@@ -1,8 +1,9 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
 
+import { createCategoryAction } from "@/actions/categories";
 import { createTaskAction, updateTaskAction } from "@/actions/tasks";
 import { ColorPicker } from "@/components/shared/color-picker";
 import { EmojiField } from "@/components/shared/emoji-field";
@@ -19,9 +20,9 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import type { DateString } from "@/lib/dates";
-import { PRIORITY_LABEL, type TaskView } from "@/lib/task-view";
+import { PRIORITY_COLOR, PRIORITY_LABEL, type TaskView } from "@/lib/task-view";
 import { cn } from "@/lib/utils";
-import { TASK_PRIORITIES, type TaskPriority } from "@/lib/validation";
+import { COLOR_PALETTE, TASK_PRIORITIES, type TaskPriority } from "@/lib/validation";
 
 import type { CategoryOption } from "./task-dialogs";
 
@@ -68,13 +69,16 @@ function TaskForm({
   const [date, setDate] = useState(task?.date ?? initialDate);
   const [time, setTime] = useState(task?.time ?? "");
   const [categoryId, setCategoryId] = useState(task?.categoryId ?? "");
+  // Categorias criadas aqui entram na lista na hora, antes de a página atualizar.
+  const [categoryOptions, setCategoryOptions] = useState(categories);
+  const [creatingCategory, setCreatingCategory] = useState(false);
   const [priority, setPriority] = useState<TaskPriority | null>(task?.priority ?? null);
   const [color, setColor] = useState<string | null>(task?.color ?? null);
   const [icon, setIcon] = useState(task?.icon ?? "");
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
 
-  const category = categories.find((c) => c.id === categoryId);
+  const category = categoryOptions.find((c) => c.id === categoryId);
 
   function onSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -128,21 +132,36 @@ function TaskForm({
         </div>
       </div>
 
-      <div className="flex flex-col gap-2">
-        <Label htmlFor="task-category">Categoria</Label>
-        <NativeSelect
-          id="task-category"
-          value={categoryId}
-          onChange={(event) => setCategoryId(event.target.value)}
-        >
-          <NativeSelectOption value="">Sem categoria</NativeSelectOption>
-          {categories.map((c) => (
-            <NativeSelectOption key={c.id} value={c.id}>
-              {c.icon} {c.name}
-            </NativeSelectOption>
-          ))}
-        </NativeSelect>
-      </div>
+      {creatingCategory ? (
+        <InlineCategoryForm
+          onCancel={() => setCreatingCategory(false)}
+          onCreated={(created) => {
+            setCategoryOptions((current) => [...current, created]);
+            setCategoryId(created.id);
+            setCreatingCategory(false);
+          }}
+        />
+      ) : (
+        <div className="flex flex-col gap-2">
+          <Label htmlFor="task-category">Categoria</Label>
+          <NativeSelect
+            id="task-category"
+            value={categoryId}
+            onChange={(event) => {
+              if (event.target.value === NEW_CATEGORY) setCreatingCategory(true);
+              else setCategoryId(event.target.value);
+            }}
+          >
+            <NativeSelectOption value="">Sem categoria</NativeSelectOption>
+            {categoryOptions.map((c) => (
+              <NativeSelectOption key={c.id} value={c.id}>
+                {c.icon} {c.name}
+              </NativeSelectOption>
+            ))}
+            <NativeSelectOption value={NEW_CATEGORY}>+ Nova categoria</NativeSelectOption>
+          </NativeSelect>
+        </div>
+      )}
 
       <fieldset className="flex flex-col gap-2">
         <legend className="mb-2 text-sm font-medium">Prioridade</legend>
@@ -156,7 +175,11 @@ function TaskForm({
               onClick={() => setPriority(value)}
               className={cn(
                 "rounded-md px-3 py-1 text-sm",
-                priority === value ? "bg-primary text-primary-foreground" : "text-muted-foreground",
+                priority !== value
+                  ? cn("text-muted-foreground hover:text-foreground", value && PRIORITY_COLOR[value].text)
+                  : value
+                    ? PRIORITY_COLOR[value].selected
+                    : "bg-primary text-primary-foreground",
               )}
             >
               {value ? PRIORITY_LABEL[value] : "Nenhuma"}
@@ -195,5 +218,82 @@ function TaskForm({
         </Button>
       </DialogFooter>
     </form>
+  );
+}
+
+/** Valor da opção "+ Nova categoria" no campo de categoria. */
+const NEW_CATEGORY = "__nova__";
+
+/**
+ * Criar categoria sem sair do modal. Fica dentro do formulário da tarefa, então não é um
+ * `<form>`: Enter no nome cria a categoria em vez de salvar a tarefa.
+ */
+function InlineCategoryForm({
+  onCreated,
+  onCancel,
+}: {
+  onCreated: (category: CategoryOption) => void;
+  onCancel: () => void;
+}) {
+  const [name, setName] = useState("");
+  const [color, setColor] = useState<string>(COLOR_PALETTE[5]);
+  const [icon, setIcon] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [pending, startTransition] = useTransition();
+  const nameRef = useRef<HTMLInputElement>(null);
+
+  // O campo de categoria some ao abrir o formulário, e o diálogo devolve o foco para ele
+  // mesmo: o foco vai para o nome depois disso.
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => nameRef.current?.focus());
+    return () => cancelAnimationFrame(frame);
+  }, []);
+
+  function create() {
+    startTransition(async () => {
+      const result = await createCategoryAction({ name, color, icon });
+      if (!result.ok) {
+        setError(result.error);
+        return;
+      }
+      toast.success("Categoria criada.");
+      onCreated(result.data);
+    });
+  }
+
+  return (
+    <fieldset aria-label="Nova categoria" className="flex flex-col gap-3 rounded-lg border p-3">
+      <legend className="px-1 text-sm font-medium">Nova categoria</legend>
+      <div className="flex flex-col gap-2">
+        <Label htmlFor="new-category-name">Nome da categoria</Label>
+        <Input
+          id="new-category-name"
+          value={name}
+          onChange={(event) => setName(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key !== "Enter") return;
+            event.preventDefault();
+            create();
+          }}
+          maxLength={50}
+          ref={nameRef}
+        />
+      </div>
+      <EmojiField id="new-category-icon" name="categoryIcon" label="Emoji da categoria" value={icon} onChange={setIcon} />
+      <ColorPicker name="categoryColor" label="Cor da categoria" value={color} onChange={(c) => c && setColor(c)} />
+      {error && (
+        <p role="alert" className="text-sm text-destructive">
+          {error}
+        </p>
+      )}
+      <div className="flex justify-end gap-2">
+        <Button type="button" variant="outline" size="sm" onClick={onCancel}>
+          Cancelar
+        </Button>
+        <Button type="button" size="sm" disabled={pending} onClick={create}>
+          {pending ? "Criando…" : "Criar categoria"}
+        </Button>
+      </div>
+    </fieldset>
   );
 }

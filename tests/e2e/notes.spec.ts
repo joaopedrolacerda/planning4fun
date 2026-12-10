@@ -408,3 +408,28 @@ test("a alça do texto livre aparece ao passar o mouse e move o texto", async ({
   expect(Math.abs(after.y - (before.y + 80))).toBeLessThan(6);
   expect(Math.abs(after.x - (before.x + 60))).toBeLessThan(6);
 });
+
+test("tocar nos botões da barra de formatação não fecha a barra nem tira o foco do texto", async ({
+  page,
+  isMobile,
+}, testInfo) => {
+  const date = freshDate(testInfo);
+  await gotoHydrated(page, `/dia/${date}`);
+  await page.getByRole("button", { name: "Novo post-it" }).click();
+  const note = notes(page).first();
+  await expect(noteText(note)).toBeFocused();
+  await page.keyboard.type("Formatar no toque");
+  for (let i = 0; i < "toque".length; i++) await page.keyboard.press("Shift+ArrowLeft");
+  const bar = page.getByRole("toolbar", { name: "Formatação da nota" });
+  await expect(bar).toBeVisible();
+
+  for (const name of ["Negrito", "Itálico"]) {
+    const button = tool(page, name);
+    if (isMobile) await button.tap();
+    else await button.click();
+    await expect(button).toHaveAttribute("aria-pressed", "true");
+    await expect(bar).toBeVisible();
+    await expect(noteText(note)).toBeFocused();
+  }
+  await expect(note.locator("strong em, em strong")).toHaveText("toque");
+});
