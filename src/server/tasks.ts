@@ -1,6 +1,6 @@
 import "server-only";
 
-import { and, asc, eq, gte, lt, lte, sql } from "drizzle-orm";
+import { and, asc, eq, gte, inArray, lt, lte, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 
 import type { DateString } from "@/lib/dates";
@@ -27,8 +27,18 @@ const withCategory = {
   migratedToDate: migratedCopy.date,
 };
 
-/** Ordem do dia: com horário primeiro (pela hora), depois sem horário (pela criação). */
-const dayOrder = [asc(task.date), sql`${task.time} asc nulls last`, asc(task.createdAt)];
+/** Ordem do dia: a manual (`position`), com a criação como desempate (ADR 0012). */
+const dayOrder = [asc(task.date), asc(task.position), asc(task.createdAt)];
+
+type Db = Pick<ReturnType<typeof getDb>, "select">;
+
+/** Posição do fim da lista do dia: tarefa nova entra depois das outras. */
+function endOfDay(db: Db, userId: string, date: DateString) {
+  return sql<number>`(${db
+    .select({ next: sql`coalesce(max(${task.position}) + 1, 0)` })
+    .from(task)
+    .where(and(eq(task.userId, userId), eq(task.date, date)))})`;
+}
 
 function toTaskWithCategory(row: {
   task: Task;
@@ -90,19 +100,49 @@ export async function createTask(userId: string, input: TaskInput): Promise<Task
   if (!(await ownsCategory(userId, input.categoryId))) return { ok: false, reason: "invalid_category" };
   const [created] = await getDb()
     .insert(task)
-    .values({ ...input, userId })
+    .values({ ...input, userId, position: endOfDay(getDb(), userId, input.date) })
     .returning();
   return { ok: true, value: created };
 }
 
 export async function updateTask(userId: string, id: string, input: TaskInput): Promise<TaskResult<Task>> {
   if (!(await ownsCategory(userId, input.categoryId))) return { ok: false, reason: "invalid_category" };
-  const [updated] = await getDb()
+  const db = getDb();
+  const [updated] = await db
     .update(task)
-    .set(input)
+    .set({
+      ...input,
+      // Mudou de dia pelo modal: vai para o fim da lista do dia novo.
+      position: sql`case when ${task.date} = ${input.date} then ${task.position} else ${endOfDay(db, userId, input.date)} end`,
+    })
     .where(and(eq(task.id, id), eq(task.userId, userId)))
     .returning();
   return updated ? { ok: true, value: updated } : { ok: false, reason: "not_found" };
+}
+
+/**
+ * Depois de arrastar: `ids` é a lista completa e ordenada do dia `date`. Cada tarefa
+ * recebe esse dia e a posição na lista (mover para outro dia é o mesmo caso).
+ * Se alguma não for do usuário, nada muda.
+ */
+export async function reorderTasks(userId: string, date: DateString, ids: string[]): Promise<boolean> {
+  return getDb().transaction(async (tx) => {
+    const owned = await tx
+      .select({ id: task.id })
+      .from(task)
+      .where(and(eq(task.userId, userId), inArray(task.id, ids)))
+      .for("update");
+    if (owned.length !== ids.length) return false;
+    const positions = sql.join(
+      ids.map((taskId, index) => sql`when ${taskId}::uuid then ${index}::integer`),
+      sql` `,
+    );
+    await tx
+      .update(task)
+      .set({ date, position: sql`case ${task.id} ${positions} end` })
+      .where(and(eq(task.userId, userId), inArray(task.id, ids)));
+    return true;
+  });
 }
 
 /** Um clique: pendente → feita, feita → pendente. Canceladas e migradas não mudam assim. */
@@ -176,6 +216,7 @@ export async function migrateTask(
         icon: original.icon,
         priority: original.priority,
         status: "pending",
+        position: endOfDay(tx, userId, toDate),
       })
       .returning();
     const [migrated] = await tx

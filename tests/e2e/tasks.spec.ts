@@ -72,7 +72,7 @@ test.describe("criar tarefa em até 2 cliques", () => {
     await counter.click(dialog.getByRole("button", { name: "Salvar" }));
 
     await expect(dialog).toBeHidden();
-    await expect(page.getByRole("region", { name: "Sem horário" })).toContainText("Comprar pão");
+    await expect(page.getByRole("list", { name: "Tarefas do dia" })).toContainText("Comprar pão");
     expect(counter.count).toBeLessThanOrEqual(2);
   });
 
@@ -118,7 +118,9 @@ test.describe("criar tarefa em até 2 cliques", () => {
   });
 });
 
-test("tarefas com horário em ordem de hora, sem horário à parte, e prioridade visível", async ({ page }, testInfo) => {
+test("tarefas numa lista só, na ordem do dia (o horário não reordena), e prioridade visível", async ({
+  page,
+}, testInfo) => {
   const date = freshFutureDate(testInfo);
   await insertTask(userId, { title: "Sem hora", date });
   await insertTask(userId, { title: "Almoço", date, time: "12:30" });
@@ -126,11 +128,12 @@ test("tarefas com horário em ordem de hora, sem horário à parte, e prioridade
   await insertTask(userId, { title: "Ler", date, priority: "low" });
 
   await page.goto(`/dia/${date}`);
-  const timed = page.getByRole("region", { name: "Com horário" }).getByRole("listitem");
-  await expect(timed).toHaveCount(2);
-  await expect(timed.nth(0)).toContainText("07:00Academia");
-  await expect(timed.nth(1)).toContainText("12:30Almoço");
-  await expect(page.getByRole("region", { name: "Sem horário" }).getByRole("listitem")).toHaveCount(2);
+  const items = page.getByRole("list", { name: "Tarefas do dia" }).getByRole("listitem");
+  await expect(items).toHaveCount(4);
+  await expect(items.nth(0)).toContainText("Sem hora");
+  await expect(items.nth(1)).toContainText("12:30Almoço");
+  await expect(items.nth(2)).toContainText("07:00Academia");
+  await expect(items.nth(3)).toContainText("Ler");
 
   await expect(task(page, "Academia")).toContainText("!!!");
   await expect(task(page, "Academia").getByText("Prioridade alta")).toBeAttached();
@@ -246,9 +249,9 @@ test("editar uma tarefa", async ({ page }, testInfo) => {
   await dialog.getByRole("button", { name: "Salvar" }).click();
   await expect(dialog).toBeHidden();
 
-  const timed = page.getByRole("region", { name: "Com horário" });
-  await expect(timed).toContainText("09:00Ligar pro banco às 9h");
-  await expect(timed.getByText("Prioridade média")).toBeAttached();
+  const list = page.getByRole("list", { name: "Tarefas do dia" });
+  await expect(list).toContainText("09:00Ligar pro banco às 9h");
+  await expect(list.getByText("Prioridade média")).toBeAttached();
 });
 
 test("migrar: a original fica migrada e a cópia pendente vai para o dia escolhido", async ({ page }, testInfo) => {
@@ -322,7 +325,7 @@ test("tarefas atrasadas: destaque em hoje com migrar, e marca na semana e no mê
   await gotoHydrated(page, `/dia/${today}`);
   await overdue.getByRole("button", { name: "Migrar para hoje" }).click();
   await expect(page.getByRole("region", { name: /Atrasadas/ })).toHaveCount(0);
-  await expect(page.getByRole("region", { name: "Sem horário" })).toContainText("Devolver livro");
+  await expect(page.getByRole("list", { name: "Tarefas do dia" })).toContainText("Devolver livro");
 
   await page.goto(`/semana/${past}`);
   await expect(page.locator(`li[data-date="${past}"] [data-overdue]`)).toHaveCount(0);

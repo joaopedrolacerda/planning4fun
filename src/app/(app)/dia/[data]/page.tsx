@@ -9,11 +9,11 @@ import { ZoomGesture } from "@/components/calendario/zoom-gesture";
 import { DayCanvas } from "@/components/notas/day-canvas";
 import { NewTaskButton } from "@/components/tarefas/new-task-button";
 import { OverdueSection } from "@/components/tarefas/overdue";
-import { TaskItem } from "@/components/tarefas/task-item";
+import { TaskBoard, TaskDayList } from "@/components/tarefas/sortable-tasks";
 import { type CalendarContext, dayHref } from "@/lib/calendar-routes";
 import { addDaysTo, capitalize, formatDayLong, isDateString, weekRange } from "@/lib/dates";
 import { DEFAULT_NOTE_COLOR, isNoteColor } from "@/lib/note-colors";
-import { groupByDate, type TaskView, toTaskView } from "@/lib/task-view";
+import { groupByDate, toTaskView } from "@/lib/task-view";
 import { requireSession } from "@/server/auth";
 import { listNotes } from "@/server/notes";
 import { listOverdueTasks, listTasks } from "@/server/tasks";
@@ -39,8 +39,6 @@ export default async function DayPage({ params }: PageProps<"/dia/[data]">) {
   ]);
   const tasksByDay = groupByDate(weekTasks);
   const tasks = tasksByDay.get(date) ?? [];
-  const timed = tasks.filter((t) => t.time);
-  const untimed = tasks.filter((t) => !t.time);
 
   return (
     <ZoomGesture context={context}>
@@ -73,34 +71,18 @@ export default async function DayPage({ params }: PageProps<"/dia/[data]">) {
         <OverdueSection date={date} tasks={overdue} />
 
         {/* O botão direito aqui abre o menu da página, que tem "Nova tarefa em <dia>". */}
-        <div data-day-tasks className="flex min-h-24 flex-col gap-6">
-          {tasks.length === 0 ? (
-            <p className="text-sm text-muted-foreground">Nenhuma tarefa neste dia.</p>
-          ) : (
-            <>
-              <TaskSection id="com-horario" title="Com horário" tasks={timed} />
-              <TaskSection id="sem-horario" title="Sem horário" tasks={untimed} />
-            </>
-          )}
+        <div data-day-tasks className="flex min-h-24 flex-col gap-2">
+          {/* Ordem manual: arrastar muda a ordem (ADR 0012). */}
+          <TaskBoard tasks={tasks}>
+            <TaskDayList
+              date={date}
+              label="Tarefas do dia"
+              empty={<p className="text-sm text-muted-foreground">Nenhuma tarefa neste dia.</p>}
+            />
+          </TaskBoard>
         </div>
       </DayCanvas>
       <NewTaskButton context={context} />
     </ZoomGesture>
-  );
-}
-
-function TaskSection({ id, title, tasks }: { id: string; title: string; tasks: TaskView[] }) {
-  if (tasks.length === 0) return null;
-  return (
-    <section aria-labelledby={id} className="flex flex-col gap-2">
-      <h2 id={id} className="text-sm font-medium text-muted-foreground">
-        {title}
-      </h2>
-      <ul className="flex flex-col gap-1">
-        {tasks.map((task) => (
-          <TaskItem key={task.id} task={task} />
-        ))}
-      </ul>
-    </section>
   );
 }

@@ -374,7 +374,10 @@ test("um post-it pode ficar por cima das tarefas, e a tarefa continua lá", asyn
   await gotoHydrated(page, `/dia/${date}`);
   const tasks = page.locator("[data-day-tasks]");
   const area = await box(tasks);
-  await openMenuAt(page, { x: area.x + area.width - 40, y: area.y + 8 }, isMobile);
+  // No toque, o toque longo em cima da tarefa arrasta a tarefa (ADR 0012): o menu é aberto
+  // na parte livre da área de tarefas, logo abaixo dela.
+  const y = isMobile ? area.y + area.height - 10 : area.y + 8;
+  await openMenuAt(page, { x: area.x + area.width - 40, y }, isMobile);
   await page.getByRole("menuitem", { name: "Post-it aqui" }).click();
   await expect(notes(page)).toHaveCount(1);
   await expect(noteText(notes(page).first())).toBeFocused();

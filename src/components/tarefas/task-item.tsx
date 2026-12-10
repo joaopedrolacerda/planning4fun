@@ -28,15 +28,26 @@ const BULLET = { pending: "•", done: "✕", cancelled: "•", migrated: ">" } 
 
 const PRIORITY_MARK = { high: "!!!", medium: "!!", low: "!" } as const;
 
+/** Ligações do arraste (ver `sortable-tasks.tsx`). */
+export type SortableBinding = {
+  /** Props do `<li>` (ref, estilo e eventos): mouse e toque arrastam a tarefa toda. */
+  item: React.ComponentProps<"li">;
+  /** Alça "Mover tarefa", para o teclado. */
+  handle: React.ReactNode;
+  dragging: boolean;
+};
+
 type Props = {
   task: TaskView;
   /** Versão enxuta, para a visão da semana. */
   compact?: boolean;
   /** Na lista de atrasadas: mostra a data original e o atalho "Migrar para hoje". */
   overdueToday?: DateString;
+  /** Presente quando a tarefa pode ser arrastada para mudar a ordem. */
+  sortable?: SortableBinding;
 };
 
-export function TaskItem({ task, compact, overdueToday }: Props) {
+export function TaskItem({ task, compact, overdueToday, sortable }: Props) {
   const dialogs = useTaskDialogs();
   const [pending, startTransition] = useTransition();
   const color = displayColor(task);
@@ -55,15 +66,20 @@ export function TaskItem({ task, compact, overdueToday }: Props) {
 
   return (
     <li
+      {...sortable?.item}
       data-status={task.status}
+      data-task-id={task.id}
       aria-busy={pending || undefined}
       className={cn(
-        "group flex items-center gap-2 rounded-md border-l-4 bg-card py-1 pr-1 pl-2",
+        "group relative flex items-center gap-2 rounded-md border-l-4 bg-card py-1 pr-1 pl-2",
         compact ? "text-xs" : "text-sm",
         pending && "opacity-60",
+        sortable && "cursor-grab select-none [-webkit-touch-callout:none] active:cursor-grabbing",
+        sortable?.dragging && "opacity-40",
       )}
-      style={{ borderLeftColor: color ?? "transparent" }}
+      style={{ ...sortable?.item.style, borderLeftColor: color ?? "transparent" }}
     >
+      {sortable?.handle}
       <button
         type="button"
         onClick={() => run(() => toggleTaskDoneAction({ id: task.id }))}

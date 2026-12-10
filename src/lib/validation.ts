@@ -64,6 +64,15 @@ export type TaskInput = z.infer<typeof taskInput>;
 export const taskUpdate = taskInput.extend({ id });
 export const taskId = z.object({ id });
 export const taskMigrate = z.object({ id, toDate: dateString });
+/** Lista completa e ordenada do dia `date` depois de arrastar (ADR 0012). */
+export const taskReorder = z.object({
+  date: dateString,
+  ids: z
+    .array(id)
+    .min(1)
+    .max(500)
+    .refine((ids) => new Set(ids).size === ids.length, "Tarefa repetida."),
+});
 
 // Nota diária: documento do Tiptap (JSON). O conteúdo é renderizado só pelo
 // próprio editor, então basta garantir a forma de documento, um tamanho máximo e que

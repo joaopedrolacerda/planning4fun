@@ -36,6 +36,13 @@
       "when": 1796922103507,
       "tag": "0004_smart_imperial_guard",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1796933343617,
+      "tag": "0005_safe_starhawk",
+      "breakpoints": true
     }
   ]
 }

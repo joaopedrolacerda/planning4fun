@@ -9,6 +9,7 @@ import {
   listOverdueTasks,
   listTasks,
   migrateTask,
+  reorderTasks,
   setTaskCancelled,
   toggleTaskDone,
   updateTask,
@@ -44,17 +45,16 @@ beforeAll(async () => {
 });
 
 describe("listar tarefas", () => {
-  it("traz o intervalo pedido, com horário primeiro (pela hora) e depois sem horário", async () => {
+  it("traz o intervalo pedido, na ordem de criação (o horário não muda a ordem)", async () => {
     const user = await createTestUser();
-    await create(user, { title: "sem horário 1" });
+    await create(user, { title: "primeira" });
     await create(user, { title: "às 14h", time: "14:00" });
-    await create(user, { title: "sem horário 2" });
-    await create(user, { title: "às 8h", time: "08:30" });
+    await create(user, { title: "terceira" });
     await create(user, { title: "outro dia", date: "2026-12-10" });
 
     const day = await listTasks(user, "2026-12-09", "2026-12-09");
-    expect(day.map((t) => t.title)).toEqual(["às 8h", "às 14h", "sem horário 1", "sem horário 2"]);
-    expect(await listTasks(user, "2026-12-06", "2026-12-12")).toHaveLength(5);
+    expect(day.map((t) => t.title)).toEqual(["primeira", "às 14h", "terceira"]);
+    expect(await listTasks(user, "2026-12-06", "2026-12-12")).toHaveLength(4);
   });
 
   it("traz a categoria junto e, se ela for excluída, a tarefa fica sem categoria", async () => {
@@ -67,6 +67,59 @@ describe("listar tarefas", () => {
 
     await deleteCategory(user, cat.id);
     expect(await getTask(user, t.id)).toMatchObject({ id: t.id, categoryId: null });
+  });
+});
+
+describe("ordem manual", () => {
+  const titles = async (user: string, date: string) =>
+    (await listTasks(user, date, date)).map((t) => t.title);
+
+  it("reordena o dia e a ordem fica salva", async () => {
+    const user = await createTestUser();
+    const a = await create(user, { title: "a" });
+    const b = await create(user, { title: "b" });
+    const c = await create(user, { title: "c" });
+    expect(await reorderTasks(user, "2026-12-09", [c.id, a.id, b.id])).toBe(true);
+    expect(await titles(user, "2026-12-09")).toEqual(["c", "a", "b"]);
+  });
+
+  it("mover para outro dia troca a data e fica na posição em que foi solta", async () => {
+    const user = await createTestUser();
+    const a = await create(user, { title: "a" });
+    const x = await create(user, { title: "x", date: "2026-12-10" });
+    const y = await create(user, { title: "y", date: "2026-12-10" });
+    expect(await reorderTasks(user, "2026-12-10", [x.id, a.id, y.id])).toBe(true);
+    expect(await titles(user, "2026-12-10")).toEqual(["x", "a", "y"]);
+    expect(await titles(user, "2026-12-09")).toEqual([]);
+    expect((await getTask(user, a.id))?.date).toBe("2026-12-10");
+  });
+
+  it("tarefa nova, migrada ou que muda de dia pelo modal entra no fim", async () => {
+    const user = await createTestUser();
+    const a = await create(user, { title: "a" });
+    const b = await create(user, { title: "b" });
+    await reorderTasks(user, "2026-12-09", [b.id, a.id]);
+    await create(user, { title: "nova" });
+    expect(await titles(user, "2026-12-09")).toEqual(["b", "a", "nova"]);
+
+    const m = await create(user, { title: "m", date: "2026-12-08" });
+    await migrateTask(user, m.id, "2026-12-09");
+    expect(await titles(user, "2026-12-09")).toEqual(["b", "a", "nova", "m"]);
+
+    const e = await create(user, { title: "e", date: "2026-12-07" });
+    await updateTask(user, e.id, input({ title: "e", date: "2026-12-09" }));
+    expect(await titles(user, "2026-12-09")).toEqual(["b", "a", "nova", "m", "e"]);
+
+    // Editar sem mudar o dia mantém a posição.
+    await updateTask(user, b.id, input({ title: "b editada" }));
+    expect((await titles(user, "2026-12-09"))[0]).toBe("b editada");
+  });
+
+  it("não mexe em nada se uma das tarefas for de outra pessoa", async () => {
+    const mine = await create(ana, { title: "minha", date: "2025-01-01" });
+    const other = await create(bia, { title: "da bia", date: "2025-01-02" });
+    expect(await reorderTasks(ana, "2025-01-01", [other.id, mine.id])).toBe(false);
+    expect((await getTask(bia, other.id))?.date).toBe("2025-01-02");
   });
 });
 

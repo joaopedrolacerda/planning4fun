@@ -8,7 +8,7 @@ import { ZoomGesture } from "@/components/calendario/zoom-gesture";
 import { DayContextMenu } from "@/components/tarefas/day-context-menu";
 import { AddTaskToDayButton, NewTaskButton } from "@/components/tarefas/new-task-button";
 import { OverdueMark } from "@/components/tarefas/overdue";
-import { TaskItem } from "@/components/tarefas/task-item";
+import { TaskBoard, TaskDayList } from "@/components/tarefas/sortable-tasks";
 import { type CalendarContext, dayHref, weekHref } from "@/lib/calendar-routes";
 import {
   addDaysTo,
@@ -35,7 +35,8 @@ export default async function WeekPage({ params }: PageProps<"/semana/[data]">) 
 
   const days = weekDays(date);
   const context: CalendarContext = { view: "semana", date, start: days[0], end: days[6] };
-  const tasksByDay = groupByDate((await listTasks(user.id, days[0], days[6])).map(toTaskView));
+  const weekTasks = (await listTasks(user.id, days[0], days[6])).map(toTaskView);
+  const tasksByDay = groupByDate(weekTasks);
 
   return (
     <ZoomGesture context={context}>
@@ -48,6 +49,8 @@ export default async function WeekPage({ params }: PageProps<"/semana/[data]">) 
         />
 
         {/* Celular: dias empilhados. Telas maiores: 7 colunas. */}
+        {/* Um arraste só para a semana: dá para levar uma tarefa para outro dia (ADR 0012). */}
+        <TaskBoard tasks={weekTasks} compact>
         <ol className="grid grid-cols-1 gap-2 md:grid-cols-7">
           {days.map((day, index) => {
             const tasks = tasksByDay.get(day) ?? [];
@@ -74,17 +77,13 @@ export default async function WeekPage({ params }: PageProps<"/semana/[data]">) 
                   </Link>
                   <AddTaskToDayButton date={day} />
                 </div>
-                {tasks.length > 0 && (
-                  <ul className="flex flex-col gap-0.5">
-                    {tasks.map((task) => (
-                      <TaskItem key={task.id} task={task} compact />
-                    ))}
-                  </ul>
-                )}
+                {/* Ocupa o resto da coluna: dá para soltar tarefa num dia vazio. */}
+                <TaskDayList date={day} compact className="min-h-6 flex-1" />
               </DayContextMenu>
             );
           })}
         </ol>
+        </TaskBoard>
       </div>
       <NewTaskButton context={context} />
     </ZoomGesture>

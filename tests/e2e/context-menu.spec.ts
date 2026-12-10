@@ -46,7 +46,7 @@ test("na área de tarefas do dia, o menu cria uma tarefa naquele dia", async ({ 
   await openMenu(page, page.locator("[data-day-tasks]"), isMobile);
   await menuItem(page, "Nova tarefa em terça-feira, 12 de fevereiro de 2036").click();
   await createFromMenu(page, "2036-02-12", "Pelo menu do dia");
-  await expect(page.getByRole("region", { name: "Sem horário" })).toContainText("Pelo menu do dia");
+  await expect(page.getByRole("list", { name: "Tarefas do dia" })).toContainText("Pelo menu do dia");
 });
 
 test("na faixa da semana, o menu usa o dia clicado (não o dia aberto)", async ({ page, isMobile }) => {
@@ -86,5 +86,5 @@ test("em qualquer lugar livre da página do dia, o menu também cria texto, post
   await expect(menuItem(page, "Post-it aqui")).toBeVisible();
   await menuItem(page, /Nova tarefa em .*13 de fevereiro de 2036/).click();
   await createFromMenu(page, "2036-02-13", "Pela página");
-  await expect(page.getByRole("region", { name: "Sem horário" })).toContainText("Pela página");
+  await expect(page.getByRole("list", { name: "Tarefas do dia" })).toContainText("Pela página");
 });

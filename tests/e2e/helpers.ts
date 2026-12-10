@@ -96,8 +96,9 @@ export async function insertTask(
   task: { title: string; date: string; time?: string; status?: string; priority?: string },
 ) {
   await db.query(
-    `insert into task (user_id, title, date, time, status, priority)
-     values ($1, $2, $3, $4, coalesce($5, 'pending')::task_status, $6::task_priority)`,
+    `insert into task (user_id, title, date, time, status, priority, position)
+     values ($1, $2, $3, $4, coalesce($5, 'pending')::task_status, $6::task_priority,
+       (select coalesce(max(position) + 1, 0) from task where user_id = $1 and date = $3))`,
     [userId, task.title, task.date, task.time ?? null, task.status ?? null, task.priority ?? null],
   );
 }

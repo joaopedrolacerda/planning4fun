@@ -3,12 +3,13 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 
-import { taskId, taskInput, taskMigrate, taskUpdate } from "@/lib/validation";
+import { taskId, taskInput, taskMigrate, taskReorder, taskUpdate } from "@/lib/validation";
 import { requireSession } from "@/server/auth";
 import {
   createTask,
   deleteTask,
   migrateTask,
+  reorderTasks,
   setTaskCancelled,
   type TaskFailure,
   toggleTaskDone,
@@ -68,5 +69,11 @@ export async function migrateTaskAction(input: unknown) {
 export async function deleteTaskAction(input: unknown) {
   return run(taskId, input, async (userId, { id }) =>
     (await deleteTask(userId, id)) ? { ok: true } : { ok: false, reason: "not_found" },
+  );
+}
+
+export async function reorderTasksAction(input: unknown) {
+  return run(taskReorder, input, async (userId, { date, ids }) =>
+    (await reorderTasks(userId, date, ids)) ? { ok: true } : { ok: false, reason: "not_found" },
   );
 }

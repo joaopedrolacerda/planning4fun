@@ -68,6 +68,7 @@ export const task = pgTable(
     migratedToId: uuid("migrated_to_id").references((): AnyPgColumn => task.id, {
       onDelete: "set null",
     }),
+    position: integer("position").default(0).notNull(), // ordem manual dentro do dia (ADR 0012)
     ...timestamps,
     updatedAt: timestamp("updated_at", { withTimezone: true })
       .defaultNow()
