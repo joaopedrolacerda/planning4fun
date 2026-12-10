@@ -21,13 +21,13 @@ import {
 } from "@/actions/notes";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { useTaskDialogs } from "@/components/tarefas/task-dialogs";
-import { Button } from "@/components/ui/button";
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger } from "@/components/ui/context-menu";
 import { type DateString, formatDayLong } from "@/lib/dates";
-import { DEFAULT_NOTE_COLOR, isNoteColor, type NoteColor } from "@/lib/note-colors";
+import { DEFAULT_NOTE_COLOR, type NoteColor } from "@/lib/note-colors";
+import { cn } from "@/lib/utils";
 import { IMAGE_TYPES, NOTE_MAX_Y, type NoteKind, type NotePosition } from "@/lib/validation";
 
-import { type SaveStatus } from "./note-autosave";
+import { type SaveStatus, trackCreation, whenCreated } from "./note-autosave";
 import { LooseImage } from "./loose-image";
 import { clampPosition, LooseNote, noteWidth, type NoteView } from "./loose-note";
 import { imageFromClipboard, uploadImage } from "./upload-image";
@@ -68,7 +68,8 @@ type Props = { date: DateString; notes: NoteView[]; children: ReactNode };
 export function DayCanvas({ date, notes: initialNotes, children }: Props) {
   const { newTask } = useTaskDialogs();
   const canvasRef = useRef<HTMLDivElement>(null);
-  const actionsRef = useRef<HTMLDivElement>(null);
+  // Fim do conteúdo do dia: a imagem sem ponto vai para baixo dele.
+  const endRef = useRef<HTMLDivElement>(null);
   const menuPoint = useRef<Point | null>(null);
   // Último ponto do ponteiro sobre a página, em coordenadas da tela: onde a imagem colada entra.
   const pointerPoint = useRef<Point | null>(null);
@@ -80,78 +81,90 @@ export function DayCanvas({ date, notes: initialNotes, children }: Props) {
   const [heights, setHeights] = useState<Record<string, number>>({});
   const [topId, setTopId] = useState<string | null>(null);
   const [autoFocusId, setAutoFocusId] = useState<string | null>(null);
-  const [status, setStatus] = useState<SaveStatus>("idle");
+  // Situação de cada operação em andamento (texto de cada nota, criar, mover…): o indicador
+  // só diz "Salvo" quando nada mais está pendente.
+  const [statuses, setStatuses] = useState<Record<string, SaveStatus>>({});
+  const status = overallStatus(statuses);
+  const report = useCallback((key: string, value: SaveStatus) => {
+    setStatuses((current) => (current[key] === value ? current : { ...current, [key]: value }));
+  }, []);
+  const reportText = useCallback((id: string, value: SaveStatus) => report(`text:${id}`, value), [report]);
   const [confirming, setConfirming] = useState<{ id: string; discardPending: () => void } | null>(null);
-  const [creating, setCreating] = useState(false);
 
   const bottomOf = (note: NoteView) => note.y + (heights[note.id] ?? DEFAULT_NOTE_HEIGHT);
   const lowest = notes.reduce((max, note) => Math.max(max, bottomOf(note)), 0);
+
+  const hideSaved = useCallback(
+    () => setStatuses((current) => Object.fromEntries(Object.entries(current).filter(([, value]) => value !== "saved"))),
+    [],
+  );
 
   const onHeight = useCallback((id: string, value: number) => {
     setHeights((current) => (current[id] === value ? current : { ...current, [id]: value }));
   }, []);
 
-  async function create(kind: NoteKind, position: NotePosition, image?: ImageData) {
-    // Uma criação por vez: a anotação só aparece quando o servidor responde.
-    if (creating) return;
-    setCreating(true);
-    setStatus("pending");
-    const result = await createNoteAction({ date, kind, ...position, y: Math.min(position.y, NOTE_MAX_Y), ...image });
-    setCreating(false);
-    if (!result.ok) {
-      setStatus("error");
-      toast.error(result.error);
-      return;
-    }
-    const { id, x, y, color, updatedAt, imageId, width } = result.data;
-    const createdKind: NoteKind = result.data.kind === "text" || result.data.kind === "image" ? result.data.kind : "postit";
+  /**
+   * Criação otimista: o `id` nasce aqui, a anotação aparece e recebe o foco na hora, e o
+   * servidor grava em segundo plano. O que depende dela no servidor espera `whenCreated`.
+   */
+  function create(kind: NoteKind, position: NotePosition, image?: ImageData) {
+    const id = crypto.randomUUID();
+    const y = Math.min(position.y, NOTE_MAX_Y);
     setNotes((current) => [
       ...current,
       {
         id,
-        kind: createdKind,
-        x,
+        kind,
+        x: position.x,
         y,
-        color: isNoteColor(color) ? color : DEFAULT_NOTE_COLOR,
+        color: DEFAULT_NOTE_COLOR,
         content: null,
-        updatedAt,
-        imageId,
-        width,
+        updatedAt: null,
+        imageId: image?.imageId ?? null,
+        width: image?.width ?? null,
       },
     ]);
-    if (createdKind !== "image") setAutoFocusId(id);
+    if (kind !== "image") setAutoFocusId(id);
     setTopId(id);
-    setStatus("saved");
+    report(`create:${id}`, "pending");
+    const request = createNoteAction({ id, date, kind, x: position.x, y, ...image })
+      .catch(() => ({ ok: false as const, error: "Não foi possível salvar. Confira a conexão." }))
+      .then((result) => {
+        if (result.ok) {
+          report(`create:${id}`, "saved");
+          return true;
+        }
+        setNotes((current) => current.filter((note) => note.id !== id));
+        report(`create:${id}`, "error");
+        toast.error(result.error);
+        return false;
+      });
+    trackCreation(id, request);
   }
-
   function createAt(kind: NoteKind, point: Point, image?: ImageData) {
     const canvas = canvasRef.current;
     if (!canvas) return;
     const rect = canvas.getBoundingClientRect();
     const width = image ? Math.min(image.width, rect.width) : noteWidth(kind);
-    void create(kind, clampPosition(point.x - rect.left, point.y - rect.top, rect.width, width), image);
+    create(kind, clampPosition(point.x - rect.left, point.y - rect.top, rect.width, width), image);
   }
 
   function createAtMenuPoint(kind: NoteKind) {
     if (menuPoint.current) createAt(kind, menuPoint.current);
   }
 
-  // Abaixo da anotação mais baixa e dos botões do fim da página.
+  // Abaixo da anotação mais baixa e do conteúdo do dia.
   function createBelow(kind: NoteKind, image?: ImageData) {
-    const actions = actionsRef.current;
-    const actionsBottom = actions ? actions.offsetTop + actions.offsetHeight : 0;
-    void create(kind, { x: 0, y: Math.round(Math.max(lowest, actionsBottom) + 16) }, image);
+    const contentBottom = endRef.current?.offsetTop ?? 0;
+    create(kind, { x: 0, y: Math.round(Math.max(lowest, contentBottom) + 16) }, image);
   }
 
   /** Envia a imagem e põe solta no ponto (coordenadas da tela) ou abaixo das outras. */
   async function placeImage(file: File, point: Point | null) {
-    if (creating) return;
-    setStatus("uploading");
+    report("upload", "uploading");
     const uploaded = await uploadImage(file);
-    if (!uploaded) {
-      setStatus("error");
-      return;
-    }
+    report("upload", uploaded ? "saved" : "error");
+    if (!uploaded) return;
     const image = { imageId: uploaded.id, width: uploaded.width };
     if (point) createAt("image", point, image);
     else createBelow("image", image);
@@ -182,32 +195,41 @@ export function DayCanvas({ date, notes: initialNotes, children }: Props) {
 
   async function resize(id: string, width: number) {
     setNotes((current) => current.map((note) => (note.id === id ? { ...note, width } : note)));
-    setStatus("pending");
+    report(`resize:${id}`, "pending");
+    if (!(await whenCreated(id))) return;
     const result = await resizeNoteAction({ id, width });
-    setStatus(result.ok ? "saved" : "error");
+    report(`resize:${id}`, result.ok ? "saved" : "error");
     if (!result.ok) toast.error(result.error);
   }
 
   async function move(id: string, position: NotePosition) {
     setNotes((current) => current.map((note) => (note.id === id ? { ...note, ...position } : note)));
-    setStatus("pending");
+    report(`move:${id}`, "pending");
+    if (!(await whenCreated(id))) return;
     const result = await moveNoteAction({ id, ...position });
-    setStatus(result.ok ? "saved" : "error");
+    report(`move:${id}`, result.ok ? "saved" : "error");
     if (!result.ok) toast.error(result.error);
   }
 
   async function recolor(id: string, color: NoteColor) {
     setNotes((current) => current.map((note) => (note.id === id ? { ...note, color } : note)));
-    setStatus("pending");
+    report(`recolor:${id}`, "pending");
+    if (!(await whenCreated(id))) return;
     const result = await recolorNoteAction({ id, color });
-    setStatus(result.ok ? "saved" : "error");
+    report(`recolor:${id}`, result.ok ? "saved" : "error");
     if (!result.ok) toast.error(result.error);
   }
 
   async function remove(id: string, discardPending: () => void): Promise<string | void> {
     discardPending();
     setNotes((current) => current.filter((note) => note.id !== id));
+    report(`delete:${id}`, "pending");
+    if (!(await whenCreated(id))) {
+      report(`delete:${id}`, "saved");
+      return;
+    }
     const result = await deleteNoteAction({ id });
+    report(`delete:${id}`, result.ok ? "saved" : "error");
     if (!result.ok) return result.error;
   }
 
@@ -247,59 +269,19 @@ export function DayCanvas({ date, notes: initialNotes, children }: Props) {
         >
           {children}
 
-          <div ref={actionsRef} data-canvas-actions className="flex flex-wrap items-center justify-end gap-2">
-            <p className="mr-auto text-xs text-muted-foreground/80">
-              <span className="pointer-coarse:hidden">
-                Clique duas vezes para escrever, use o botão direito para um post-it ou cole uma imagem.
-              </span>
-              <span className="hidden pointer-coarse:inline">
-                Toque e segure em qualquer lugar para escrever ou colar um post-it.
-              </span>
-            </p>
-            <SaveStatusText status={status} />
-            {(["text", "postit"] as const).map((kind) => (
-              <Button
-                key={kind}
-                type="button"
-                variant="ghost"
-                size="sm"
-                disabled={creating}
-                onClick={(event) => {
-                  // Solta o foco: o que for digitado antes da anotação abrir não clica no botão de novo.
-                  event.currentTarget.blur();
-                  createBelow(kind);
-                }}
-              >
-                {kind === "text" ? <Type /> : <StickyNote />}
-                {kind === "text" ? "Novo texto" : "Novo post-it"}
-              </Button>
-            ))}
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              disabled={creating || status === "uploading"}
-              onClick={(event) => {
-                event.currentTarget.blur();
-                chooseImage(null);
-              }}
-            >
-              <ImagePlus />
-              Adicionar imagem
-            </Button>
-            <input
-              ref={fileInputRef}
-              type="file"
-              accept={IMAGE_TYPES.join(",")}
-              aria-label="Arquivo de imagem"
-              className="hidden"
-              onChange={(event) => {
-                const file = event.target.files?.[0];
-                event.target.value = "";
-                if (file) void placeImage(file, filePoint.current);
-              }}
-            />
-          </div>
+          <div ref={endRef} data-canvas-end aria-hidden className="-mt-6 h-0" />
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept={IMAGE_TYPES.join(",")}
+            aria-label="Arquivo de imagem"
+            className="hidden"
+            onChange={(event) => {
+              const file = event.target.files?.[0];
+              event.target.value = "";
+              if (file) void placeImage(file, filePoint.current);
+            }}
+          />
 
           {notes.map((note) =>
             note.kind === "image" && note.imageId && note.width ? (
@@ -322,7 +304,7 @@ export function DayCanvas({ date, notes: initialNotes, children }: Props) {
               autoFocus={note.id === autoFocusId}
               onTop={note.id === topId}
               onFocus={setTopId}
-              onStatus={setStatus}
+              onStatus={reportText}
               onMove={move}
               onRecolor={recolor}
               onDelete={requestDelete}
@@ -351,6 +333,8 @@ export function DayCanvas({ date, notes: initialNotes, children }: Props) {
         </ContextMenuContent>
       </ContextMenu>
 
+      <SaveStatusText status={status} onDone={hideSaved} />
+
       <ConfirmDialog
         open={confirming !== null}
         onOpenChange={(open) => !open && setConfirming(null)}
@@ -365,9 +349,30 @@ export function DayCanvas({ date, notes: initialNotes, children }: Props) {
   );
 }
 
-function SaveStatusText({ status }: { status: SaveStatus }) {
+/** Situação geral: erro > enviando imagem > salvando > salvo. */
+function overallStatus(statuses: Record<string, SaveStatus>): SaveStatus {
+  const values = Object.values(statuses);
+  for (const value of ["error", "uploading", "pending", "saved"] as const) if (values.includes(value)) return value;
+  return "idle";
+}
+
+/** Indicador discreto num canto: só aparece enquanto há algo a mostrar. */
+function SaveStatusText({ status, onDone }: { status: SaveStatus; onDone: () => void }) {
+  // "Salvo" some depois de um instante.
+  useEffect(() => {
+    if (status !== "saved") return;
+    const timer = setTimeout(onDone, 1500);
+    return () => clearTimeout(timer);
+  }, [status, onDone]);
+
   return (
-    <p role="status" className="text-xs text-muted-foreground">
+    <p
+      role="status"
+      className={cn(
+        "pointer-events-none fixed bottom-4 left-4 z-30 rounded-full bg-background/90 px-3 py-1 text-xs text-muted-foreground shadow-sm ring-1 ring-foreground/10 transition-opacity sm:bottom-6 sm:left-6",
+        status === "idle" && "opacity-0",
+      )}
+    >
       {status === "pending" && "Salvando…"}
       {status === "uploading" && "Enviando imagem…"}
       {status === "saved" && "Salvo"}

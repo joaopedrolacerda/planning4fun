@@ -63,8 +63,20 @@ async function box(locator: Locator) {
 
 async function freeSpot(page: Page) {
   const area = await box(canvas(page));
-  const actions = await box(page.locator("[data-canvas-actions]"));
-  return { x: area.x + 40, y: actions.y + actions.height + 40 };
+  const end = await page.locator("[data-canvas-end]").evaluate((el) => el.getBoundingClientRect().top);
+  return { x: area.x + 40, y: end + 40 };
+}
+
+async function openMenuAt(page: Page, point: { x: number; y: number }) {
+  if (!(await page.evaluate(() => matchMedia("(pointer: coarse)").matches))) {
+    await page.mouse.click(point.x, point.y, { button: "right" });
+    return;
+  }
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ ...point, id: 1 }] });
+  await page.waitForTimeout(900);
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  await cdp.detach();
 }
 
 /** Simula colar um arquivo (Ctrl+V) no elemento, ou no documento. */
@@ -83,7 +95,7 @@ async function expectLoaded(img: Locator) {
   await expect.poll(() => img.evaluate((el: HTMLImageElement) => el.complete && el.naturalWidth)).toBe(400);
 }
 
-test("adicionar imagem pelo botão: fica solta abaixo das outras e continua lá depois de recarregar", async ({
+test("imagem escolhida sem ponto (colada no celular): fica solta abaixo do conteúdo e continua lá depois de recarregar", async ({
   page,
 }, testInfo) => {
   const date = freshDate(testInfo);
@@ -95,8 +107,8 @@ test("adicionar imagem pelo botão: fica solta abaixo das outras e continua lá 
   await expectLoaded(image.getByRole("img"));
   // Nasce com a largura natural, até 320 px, abaixo dos botões.
   expect(Math.round((await box(image)).width)).toBe(320);
-  const actions = await box(page.locator("[data-canvas-actions]"));
-  expect((await box(image)).y).toBeGreaterThan(actions.y + actions.height);
+  const end = await page.locator("[data-canvas-end]").evaluate((el) => el.getBoundingClientRect().top);
+  expect((await box(image)).y).toBeGreaterThan(end);
   await expect(page.getByText("Salvo", { exact: true })).toBeVisible();
 
   await page.reload();
@@ -118,19 +130,11 @@ test("colar uma imagem fora do texto põe a imagem onde o ponteiro estava", asyn
   expect(Math.abs(placed.y - point.y)).toBeLessThan(4);
 });
 
-test("\"Imagem aqui\" no menu da página abre o seletor e põe a imagem no ponto", async ({ page, isMobile }, testInfo) => {
+test("\"Imagem aqui\" no menu da página abre o seletor e põe a imagem no ponto", async ({ page }, testInfo) => {
   const date = freshDate(testInfo);
   await gotoHydrated(page, `/dia/${date}`);
   const point = await freeSpot(page);
-  if (isMobile) {
-    const cdp = await page.context().newCDPSession(page);
-    await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ ...point, id: 1 }] });
-    await page.waitForTimeout(900);
-    await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
-    await cdp.detach();
-  } else {
-    await page.mouse.click(point.x, point.y, { button: "right" });
-  }
+  await openMenuAt(page, point);
   const chooser = page.waitForEvent("filechooser");
   await page.getByRole("menuitem", { name: "Imagem aqui" }).click();
   await (await chooser).setFiles({ name: "menu.png", mimeType: "image/png", buffer: PNG });
@@ -201,7 +205,8 @@ test("mover, redimensionar (canto e teclado) e excluir a imagem solta", async ({
 test("colar uma imagem dentro do post-it põe a imagem no texto, e ela fica salva", async ({ page }, testInfo) => {
   const date = freshDate(testInfo);
   await gotoHydrated(page, `/dia/${date}`);
-  await page.getByRole("button", { name: "Novo post-it" }).click();
+  await openMenuAt(page, await freeSpot(page));
+  await page.getByRole("menuitem", { name: "Post-it aqui" }).click();
   const note = canvas(page).locator('[data-note-kind="postit"]').first();
   const text = note.getByRole("textbox", { name: "Post-it" });
   await expect(text).toBeFocused();

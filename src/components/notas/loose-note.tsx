@@ -51,7 +51,7 @@ type Props = {
   /** Nota em foco fica por cima das outras. */
   onTop: boolean;
   onFocus: (id: string) => void;
-  onStatus: (status: SaveStatus) => void;
+  onStatus: (id: string, status: SaveStatus) => void;
   /** Posição nova (em coordenadas da área), já limitada. */
   onMove: (id: string, position: NotePosition) => void;
   onRecolor: (id: string, color: NoteColor) => void;
@@ -88,7 +88,7 @@ export function LooseNote({
   const rootRef = useRef<HTMLDivElement>(null);
   // Com a paleta de cor aberta, o foco sai do texto, mas a nota não deve sumir.
   const pickingColorRef = useRef(false);
-  const [autosave] = useState(() => new NoteAutosave(note.id, onStatus));
+  const [autosave] = useState(() => new NoteAutosave(note.id, (status) => onStatus(note.id, status)));
   const [initial] = useState(() => startingContent(note.id, note.content, note.updatedAt));
   const isText = note.kind === "text";
 
@@ -116,10 +116,10 @@ export function LooseNote({
         const file = imageFromClipboard(event.clipboardData);
         if (!file) return false;
         event.preventDefault();
-        onStatus("uploading");
+        onStatus(note.id, "uploading");
         void uploadImage(file).then((uploaded) => {
           if (!uploaded) {
-            onStatus("error");
+            onStatus(note.id, "error");
             return;
           }
           const node = view.state.schema.nodes.image?.create({ src: uploaded.url });

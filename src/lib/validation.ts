@@ -109,6 +109,8 @@ const imageWidth = z.number().int().min(IMAGE_MIN_WIDTH).max(IMAGE_MAX_WIDTH);
 
 export const noteCreate = z
   .object({
+    // Gerado no navegador, para a anotação aparecer antes de o servidor responder.
+    id: id.optional(),
     date: dateString,
     kind: z.enum(NOTE_KINDS).default("postit"),
     ...notePosition,

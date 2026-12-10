@@ -37,6 +37,7 @@ export async function createNote(
   const [created] = await getDb()
     .insert(dailyNote)
     .values({
+      ...(note.id ? { id: note.id } : {}),
       userId,
       date,
       kind,

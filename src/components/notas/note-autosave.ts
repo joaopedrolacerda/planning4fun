@@ -15,6 +15,22 @@ export type SaveStatus = "idle" | "pending" | "uploading" | "saved" | "error";
 const sentInThisTab = new Map<string, { content: JSONContent; updatedAt: number }>();
 const NOT_CONFIRMED = Number.MAX_SAFE_INTEGER; // enviada, ainda sem resposta
 
+/**
+ * Anotações criadas nesta aba cuja gravação ainda não terminou (criação otimista): o que
+ * depende da anotação existir no servidor espera por elas. `false` se a criação falhou.
+ */
+const creating = new Map<string, Promise<boolean>>();
+
+export function trackCreation(noteId: string, request: Promise<boolean>) {
+  creating.set(noteId, request);
+  void request.finally(() => creating.delete(noteId));
+}
+
+/** Espera a anotação existir no servidor. `false` se a criação falhou. */
+export async function whenCreated(noteId: string): Promise<boolean> {
+  return (await creating.get(noteId)) ?? true;
+}
+
 export function startingContent(noteId: string, server: JSONContent | null, serverUpdatedAt: string | null) {
   const local = sentInThisTab.get(noteId);
   if (local && (!serverUpdatedAt || local.updatedAt > Date.parse(serverUpdatedAt))) return local.content;
@@ -61,6 +77,11 @@ export class NoteAutosave {
     this.saving = true;
     sentInThisTab.set(this.noteId, { content, updatedAt: NOT_CONFIRMED });
 
+    // Anotação recém-criada: o texto só vai depois de ela existir no servidor.
+    if (!(await whenCreated(this.noteId)) || this.cancelled) {
+      this.saving = false;
+      return;
+    }
     const result = await saveNoteContentAction({ id: this.noteId, content }).catch(() => null);
     this.saving = false;
     if (this.cancelled) return;

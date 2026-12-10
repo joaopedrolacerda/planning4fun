@@ -81,7 +81,7 @@ test("em qualquer lugar livre da página do dia, o menu também cria texto, post
   isMobile,
 }) => {
   await gotoHydrated(page, "/dia/2036-02-13");
-  await openMenu(page, page.locator("[data-canvas-actions] p").first(), isMobile);
+  await openMenu(page, page.locator("[data-day-canvas]"), isMobile);
   await expect(menuItem(page, "Texto aqui")).toBeVisible();
   await expect(menuItem(page, "Post-it aqui")).toBeVisible();
   await menuItem(page, /Nova tarefa em .*13 de fevereiro de 2036/).click();

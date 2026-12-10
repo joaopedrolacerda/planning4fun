@@ -97,11 +97,18 @@ async function drag(page: Page, from: { x: number; y: number }, to: { x: number;
   await cdp.detach();
 }
 
-/** Um ponto livre da página, logo abaixo dos botões do fim. */
+/** Um ponto livre da página, logo abaixo do conteúdo do dia. */
 async function freeSpot(page: Page) {
   const area = await box(canvas(page));
-  const actions = await box(page.locator("[data-canvas-actions]"));
-  return { x: area.x + 40, y: actions.y + actions.height + 40 };
+  const end = await page.locator("[data-canvas-end]").evaluate((el) => el.getBoundingClientRect().top);
+  return { x: area.x + 40, y: end + 40 };
+}
+
+/** Cria um post-it num ponto livre pelo menu da página (toque longo nas telas touch). */
+async function newPostit(page: Page) {
+  const touch = await page.evaluate(() => matchMedia("(pointer: coarse)").matches);
+  await openMenuAt(page, await freeSpot(page), touch);
+  await page.getByRole("menuitem", { name: "Post-it aqui" }).click();
 }
 
 async function expectSavedAfterTyping(page: Page) {
@@ -151,7 +158,7 @@ test("botão direito (ou toque longo) cria o post-it no ponto, com formatação,
   expect(Math.abs(reloaded.x - created.x)).toBeLessThan(4);
 });
 
-test("várias anotações no mesmo dia; o botão Novo post-it põe o post-it abaixo das outras; outro dispositivo vê igual", async ({
+test("várias anotações no mesmo dia; outro dispositivo vê igual", async ({
   page,
   browser,
 }, testInfo) => {
@@ -160,15 +167,11 @@ test("várias anotações no mesmo dia; o botão Novo post-it põe o post-it aba
   await gotoHydrated(page, `/dia/${date}`);
   await expect(notes(page)).toHaveCount(1);
 
-  await page.getByRole("button", { name: "Novo post-it" }).click();
+  await newPostit(page);
   await expect(notes(page)).toHaveCount(2);
   await expect(noteText(notes(page).last())).toBeFocused();
   await page.keyboard.type("Segunda nota");
   await expectSavedAfterTyping(page);
-
-  const first = await box(noteWith(page, "Primeira nota"));
-  const second = await box(noteWith(page, "Segunda nota"));
-  expect(second.y).toBeGreaterThan(first.y + first.height);
 
   const other = await browser.newContext({ timezoneId: "America/Sao_Paulo" });
   const otherPage = await other.newPage();
@@ -228,13 +231,14 @@ test("excluir nota com texto pede confirmação, pelo botão e pelo menu da alç
 test("nota deixada vazia some sozinha ao sair dela", async ({ page }, testInfo) => {
   const date = freshDate(testInfo);
   await gotoHydrated(page, `/dia/${date}`);
-  await page.getByRole("button", { name: "Novo post-it" }).click();
+  await newPostit(page);
   await expect(notes(page)).toHaveCount(1);
   await expect(noteText(notes(page).first())).toBeFocused();
 
   // Sai da nota sem escrever nada.
   await page.getByRole("heading", { level: 1 }).click();
   await expect(notes(page)).toHaveCount(0);
+  await expect(page.getByText("Salvo", { exact: true })).toBeVisible();
   await page.reload();
   await expect(canvas(page)).toBeVisible();
   await expect(notes(page)).toHaveCount(0);
@@ -249,7 +253,7 @@ test("voltar no navegador mostra as notas e o texto mais recentes", async ({ pag
   await page.keyboard.press("End");
   await page.keyboard.type(" e segunda");
   await expectSavedAfterTyping(page);
-  await page.getByRole("button", { name: "Novo post-it" }).click();
+  await newPostit(page);
   await expect(noteText(notes(page).last())).toBeFocused();
   await page.keyboard.type("Nota nova");
   await expectSavedAfterTyping(page);
@@ -297,7 +301,7 @@ test("cada nota tem a sua cor, escolhida na paleta da alça, e usa a letra manus
 test("escolher a cor de uma nota nova e vazia não apaga a nota", async ({ page }, testInfo) => {
   const date = freshDate(testInfo);
   await gotoHydrated(page, `/dia/${date}`);
-  await page.getByRole("button", { name: "Novo post-it" }).click();
+  await newPostit(page);
   const note = notes(page).first();
   await expect(noteText(note)).toBeFocused();
 
@@ -362,9 +366,6 @@ test("o menu da página cria texto livre (toque longo no celular)", async ({ pag
   await expect(noteText(notes(page).first())).toBeFocused();
   await page.keyboard.type("Escrito à mão");
   await expectSavedAfterTyping(page);
-  await page.getByRole("button", { name: "Novo texto" }).click();
-  await expect(notes(page)).toHaveCount(2);
-  await expect(notes(page).last()).toHaveAttribute("data-note-kind", "text");
 });
 
 test("um post-it pode ficar por cima das tarefas, e a tarefa continua lá", async ({ page, isMobile }, testInfo) => {
@@ -417,7 +418,7 @@ test("tocar nos botões da barra de formatação não fecha a barra nem tira o f
 }, testInfo) => {
   const date = freshDate(testInfo);
   await gotoHydrated(page, `/dia/${date}`);
-  await page.getByRole("button", { name: "Novo post-it" }).click();
+  await newPostit(page);
   const note = notes(page).first();
   await expect(noteText(note)).toBeFocused();
   await page.keyboard.type("Formatar no toque");
@@ -434,4 +435,42 @@ test("tocar nos botões da barra de formatação não fecha a barra nem tira o f
     await expect(noteText(note)).toBeFocused();
   }
   await expect(note.locator("strong em, em strong")).toHaveText("toque");
+});
+
+test("a anotação aparece na hora, sem esperar o servidor, e o texto é salvo depois que ela é criada", async ({
+  page,
+}, testInfo) => {
+  const date = freshDate(testInfo);
+  await gotoHydrated(page, `/dia/${date}`);
+  // Sem botões nem dicas no fim da página.
+  await expect(page.getByRole("button", { name: /Novo (texto|post-it)|Adicionar imagem/ })).toHaveCount(0);
+
+  // Servidor lento: as actions da página demoram 2 s.
+  await page.route(`**/dia/${date}`, async (route) => {
+    if (route.request().method() === "POST") await new Promise((resolve) => setTimeout(resolve, 2000));
+    await route.fallback();
+  });
+  const started = Date.now();
+  await newPostit(page);
+  await expect(noteText(notes(page).first())).toBeFocused();
+  expect(Date.now() - started).toBeLessThan(1800);
+  await page.keyboard.type("Escrito antes de o servidor responder");
+  await expect(page.getByText("Salvo", { exact: true })).toBeVisible({ timeout: 15_000 });
+  // "Salvo" some sozinho depois de um instante.
+  await expect(page.getByText("Salvo", { exact: true })).toBeHidden();
+
+  await page.unrouteAll();
+  await page.reload();
+  await expect(noteWith(page, "Escrito antes de o servidor responder")).toBeVisible();
+});
+
+test("se a criação falhar no servidor, a anotação sai da tela com um aviso", async ({ page }, testInfo) => {
+  const date = freshDate(testInfo);
+  await gotoHydrated(page, `/dia/${date}`);
+  await page.route(`**/dia/${date}`, (route) =>
+    route.request().method() === "POST" ? route.abort() : route.fallback(),
+  );
+  await newPostit(page);
+  await expect(page.getByText("Não foi possível salvar. Confira a conexão.")).toBeVisible();
+  await expect(notes(page)).toHaveCount(0);
 });
