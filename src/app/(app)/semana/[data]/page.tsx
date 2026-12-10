@@ -5,6 +5,7 @@ import { notFound } from "next/navigation";
 import { CalendarHeader } from "@/components/calendario/calendar-header";
 import { DayNumber } from "@/components/calendario/day-number";
 import { ZoomGesture } from "@/components/calendario/zoom-gesture";
+import { DayContextMenu } from "@/components/tarefas/day-context-menu";
 import { AddTaskToDayButton, NewTaskButton } from "@/components/tarefas/new-task-button";
 import { OverdueMark } from "@/components/tarefas/overdue";
 import { TaskItem } from "@/components/tarefas/task-item";
@@ -51,8 +52,10 @@ export default async function WeekPage({ params }: PageProps<"/semana/[data]">) 
           {days.map((day, index) => {
             const tasks = tasksByDay.get(day) ?? [];
             return (
-              <li
+              <DayContextMenu
                 key={day}
+                date={day}
+                render={<li />}
                 data-date={day}
                 aria-label={capitalize(formatDayLong(day))}
                 className="flex min-h-14 flex-col gap-1 rounded-lg border p-2 md:min-h-40"
@@ -78,7 +81,7 @@ export default async function WeekPage({ params }: PageProps<"/semana/[data]">) 
                     ))}
                   </ul>
                 )}
-              </li>
+              </DayContextMenu>
             );
           })}
         </ol>

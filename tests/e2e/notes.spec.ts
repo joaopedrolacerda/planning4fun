@@ -35,18 +35,26 @@ test("nota com formatação é salva sozinha e continua lá depois de recarregar
   await gotoHydrated(page, `/dia/${date}`);
   await expect(editor(page)).toBeVisible();
 
+  // A nota fica solta: sem barra fixa. A barra só aparece ao selecionar um trecho.
   await editor(page).click();
-  await tool(page, "Título").click();
-  await page.keyboard.type("Planos do dia");
+  await expect(page.getByRole("toolbar", { name: "Formatação da nota" })).toBeHidden();
+
+  // Atalhos de digitação formatam sem seleção.
+  await page.keyboard.type("## Planos do dia");
   await page.keyboard.press("Enter");
-  await page.keyboard.type("Algo ");
+  await page.keyboard.type("Algo importante");
+
+  // Seleciona "importante" e usa a barra flutuante.
+  for (let i = 0; i < "importante".length; i++) await page.keyboard.press("Shift+ArrowLeft");
+  await expect(tool(page, "Negrito")).toBeVisible();
   await tool(page, "Negrito").click();
   await expect(tool(page, "Negrito")).toHaveAttribute("aria-pressed", "true");
-  await page.keyboard.type("importante");
-  await tool(page, "Negrito").click();
+
+  // Sem seleção, a barra some de novo.
+  await page.keyboard.press("End");
+  await expect(page.getByRole("toolbar", { name: "Formatação da nota" })).toBeHidden();
   await page.keyboard.press("Enter");
-  await tool(page, "Checklist").click();
-  await page.keyboard.type("Comprar pão");
+  await page.keyboard.type("[ ] Comprar pão");
 
   // Sem botão de salvar: mostra "Salvando…" e depois "Salvo".
   await expect(page.getByText("Salvando…")).toBeVisible();

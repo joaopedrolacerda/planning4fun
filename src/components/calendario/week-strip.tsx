@@ -6,6 +6,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { type MouseEvent, useRef } from "react";
 
+import { DayContextMenu } from "@/components/tarefas/day-context-menu";
 import { OverdueMark } from "@/components/tarefas/overdue";
 import { buttonVariants } from "@/components/ui/button";
 import { useIsClient } from "@/hooks/use-is-client";
@@ -73,7 +74,7 @@ export function WeekStrip({ date, tasksByDay }: Props) {
       aria-label="Dias da semana"
       {...bind()}
       onClickCapture={ignoreClickAfterDrag}
-      className="flex touch-pan-y select-none flex-col gap-1 overflow-hidden rounded-lg border p-1.5"
+      className="flex touch-pan-y select-none flex-col gap-1 overflow-hidden"
     >
       <div className="flex items-center justify-between gap-2">
         <Link
@@ -101,7 +102,7 @@ export function WeekStrip({ date, tasksByDay }: Props) {
           const isToday = day === todayDate;
           const visible = (tasksByDay[day] ?? []).filter((t) => t.status === "pending" || t.status === "done");
           return (
-            <li key={day}>
+            <DayContextMenu key={day} date={day} render={<li />}>
               <Link
                 href={dayHref(day)}
                 data-date={day}
@@ -149,7 +150,7 @@ export function WeekStrip({ date, tasksByDay }: Props) {
                   <OverdueMark date={day} tasks={tasksByDay[day]} compact />
                 </span>
               </Link>
-            </li>
+            </DayContextMenu>
           );
         })}
       </ol>

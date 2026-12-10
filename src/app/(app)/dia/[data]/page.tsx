@@ -7,6 +7,7 @@ import { TodayBadge } from "@/components/calendario/today-badge";
 import { WeekStrip } from "@/components/calendario/week-strip";
 import { ZoomGesture } from "@/components/calendario/zoom-gesture";
 import { DailyNoteEditor } from "@/components/notas/daily-note-editor";
+import { DayContextMenu } from "@/components/tarefas/day-context-menu";
 import { NewTaskButton } from "@/components/tarefas/new-task-button";
 import { OverdueSection } from "@/components/tarefas/overdue";
 import { TaskItem } from "@/components/tarefas/task-item";
@@ -56,14 +57,17 @@ export default async function DayPage({ params }: PageProps<"/dia/[data]">) {
 
         <OverdueSection date={date} tasks={overdue} />
 
-        {tasks.length === 0 ? (
-          <p className="text-sm text-muted-foreground">Nenhuma tarefa neste dia.</p>
-        ) : (
-          <>
-            <TaskSection id="com-horario" title="Com horário" tasks={timed} />
-            <TaskSection id="sem-horario" title="Sem horário" tasks={untimed} />
-          </>
-        )}
+        {/* Botão direito (ou toque longo) na área das tarefas: "Nova tarefa em <dia>". */}
+        <DayContextMenu date={date} data-day-tasks className="flex min-h-24 flex-col gap-6">
+          {tasks.length === 0 ? (
+            <p className="text-sm text-muted-foreground">Nenhuma tarefa neste dia.</p>
+          ) : (
+            <>
+              <TaskSection id="com-horario" title="Com horário" tasks={timed} />
+              <TaskSection id="sem-horario" title="Sem horário" tasks={untimed} />
+            </>
+          )}
+        </DayContextMenu>
 
         <DailyNoteEditor
           key={date}

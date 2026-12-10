@@ -5,6 +5,7 @@ import { notFound } from "next/navigation";
 import { CalendarHeader } from "@/components/calendario/calendar-header";
 import { DayNumber } from "@/components/calendario/day-number";
 import { ZoomGesture } from "@/components/calendario/zoom-gesture";
+import { DayContextMenu } from "@/components/tarefas/day-context-menu";
 import { AddTaskToDayButton, NewTaskButton } from "@/components/tarefas/new-task-button";
 import { OverdueMark } from "@/components/tarefas/overdue";
 import { type CalendarContext, dayHref, monthHref } from "@/lib/calendar-routes";
@@ -80,7 +81,7 @@ export default async function MonthPage({ params }: PageProps<"/mes/[ano]/[mes]"
                 const outside = !day.startsWith(monthPrefix);
                 const tasks = tasksByDay.get(day) ?? [];
                 return (
-                  <div key={day} role="gridcell" className="group/cell relative">
+                  <DayContextMenu key={day} date={day} role="gridcell" className="group/cell relative">
                     <Link
                       href={dayHref(day)}
                       data-date={day}
@@ -102,7 +103,7 @@ export default async function MonthPage({ params }: PageProps<"/mes/[ano]/[mes]"
                       date={day}
                       className="absolute top-1 right-1 hidden opacity-0 group-hover/cell:opacity-100 focus-visible:opacity-100 sm:inline-flex"
                     />
-                  </div>
+                  </DayContextMenu>
                 );
               })}
             </div>

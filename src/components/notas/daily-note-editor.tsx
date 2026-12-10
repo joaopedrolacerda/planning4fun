@@ -3,6 +3,7 @@
 import { TaskItem, TaskList } from "@tiptap/extension-list";
 import { Placeholder } from "@tiptap/extensions";
 import { type Editor, EditorContent, type JSONContent, useEditor, useEditorState } from "@tiptap/react";
+import { BubbleMenu } from "@tiptap/react/menus";
 import StarterKit from "@tiptap/starter-kit";
 import { Bold, Heading2, Heading3, Italic, List, ListChecks, ListOrdered, type LucideIcon } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -102,7 +103,9 @@ export function DailyNoteEditor({ date, content, updatedAt }: Props) {
             `${checked ? "Desmarcar" : "Marcar"} item: ${node.textContent || "item vazio"}`,
         },
       }),
-      Placeholder.configure({ placeholder: "Escreva a nota do dia…" }),
+      Placeholder.configure({
+        placeholder: "Escreva a nota do dia… (## título, - lista, [ ] checklist; selecione um trecho para formatar)",
+      }),
     ],
     content: initial,
     editorProps: {
@@ -110,7 +113,7 @@ export function DailyNoteEditor({ date, content, updatedAt }: Props) {
         role: "textbox",
         "aria-multiline": "true",
         "aria-labelledby": "nota-do-dia",
-        class: "note-content min-h-40 px-3 py-2 outline-none",
+        class: "note-content min-h-40 py-1 outline-none",
       },
     },
     // O ProseMirror cria `attrs` sem protótipo (Object.create(null)), e a serialização das
@@ -146,10 +149,15 @@ export function DailyNoteEditor({ date, content, updatedAt }: Props) {
         </h2>
         <SaveStatus status={status} onRetry={() => void autosave.flush()} />
       </div>
-      <div className="rounded-lg border focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50">
-        <Toolbar editor={editor} />
-        {editor ? <EditorContent editor={editor} /> : <div className="min-h-40" aria-hidden />}
-      </div>
+      {/* Solta na página: sem caixa e sem barra fixa; a barra aparece ao selecionar texto. */}
+      {editor ? (
+        <>
+          <SelectionToolbar editor={editor} />
+          <EditorContent editor={editor} />
+        </>
+      ) : (
+        <div className="min-h-40" aria-hidden />
+      )}
     </section>
   );
 }
@@ -223,14 +231,20 @@ const TOOLS: Tool[] = [
   },
 ];
 
-function Toolbar({ editor }: { editor: Editor | null }) {
+/** Barra flutuante que aparece em cima do trecho selecionado. */
+function SelectionToolbar({ editor }: { editor: Editor }) {
   const active = useEditorState({
     editor,
-    selector: ({ editor }) => (editor ? TOOLS.map((tool) => tool.isActive(editor)) : null),
+    selector: ({ editor }) => TOOLS.map((tool) => tool.isActive(editor)),
   });
 
   return (
-    <div role="toolbar" aria-label="Formatação da nota" className="flex flex-wrap gap-0.5 border-b p-1">
+    <BubbleMenu
+      editor={editor}
+      role="toolbar"
+      aria-label="Formatação da nota"
+      className="z-50 flex gap-0.5 rounded-lg border bg-popover p-1 text-popover-foreground shadow-md"
+    >
       {TOOLS.map((tool, i) => {
         const Icon = tool.icon;
         const pressed = active?.[i] ?? false;
@@ -243,16 +257,15 @@ function Toolbar({ editor }: { editor: Editor | null }) {
             aria-label={tool.label}
             title={tool.label}
             aria-pressed={pressed}
-            disabled={!editor}
             className={cn(pressed && "bg-muted text-foreground")}
-            // Não tira o foco do editor ao clicar: senão o que for digitado logo depois se perde.
+            // Não tira o foco nem a seleção do editor ao clicar.
             onMouseDown={(event) => event.preventDefault()}
-            onClick={() => editor && tool.run(editor)}
+            onClick={() => tool.run(editor)}
           >
             <Icon />
           </Button>
         );
       })}
-    </div>
+    </BubbleMenu>
   );
 }
