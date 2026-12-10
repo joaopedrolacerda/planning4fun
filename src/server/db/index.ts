@@ -10,6 +10,10 @@ import * as schema from "./schema";
 type HyperdriveBinding = { connectionString: string };
 
 function hyperdriveBinding(): HyperdriveBinding | undefined {
+  // No `next dev` o OpenNext emula os bindings do wrangler.jsonc, inclusive o Hyperdrive.
+  // Lá vale sempre a DATABASE_URL: é ela que os testes ponta a ponta trocam pelo banco
+  // de teste (ADR 0006), e o Hyperdrive apontaria para o banco real.
+  if (process.env.NODE_ENV === "development") return undefined;
   try {
     const env = getCloudflareContext().env as { HYPERDRIVE?: HyperdriveBinding };
     return env.HYPERDRIVE;

@@ -16,6 +16,17 @@
 			"service": "app"
 		}
 	],
+	"vars": {
+		// URL pública do app (ADR 0005). Os segredos ficam em `wrangler secret put`.
+		"BETTER_AUTH_URL": "https://app.planner4fun.workers.dev"
+	},
+	"hyperdrive": [
+		{
+			// Pool de conexões com o Postgres do Railway (ADR 0004), com cache de consultas desligado.
+			"binding": "HYPERDRIVE",
+			"id": "cc741edf53d24637ada996ecce005b5f"
+		}
+	],
 	"images": {
 		// Otimização de imagens: https://opennext.js.org/cloudflare/howtos/image
 		"binding": "IMAGES"
