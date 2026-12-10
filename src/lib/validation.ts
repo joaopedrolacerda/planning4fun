@@ -1,0 +1,65 @@
+import { z } from "zod";
+
+import { isDateString } from "./dates";
+
+/** Cores sugeridas para categorias e tarefas (também dá para escolher outra). */
+export const COLOR_PALETTE = [
+  "#E76F51", // coral
+  "#F4A261", // laranja
+  "#E9C46A", // amarelo
+  "#2A9D8F", // verde-água
+  "#52B788", // verde
+  "#4D96FF", // azul
+  "#7B61FF", // roxo
+  "#E5739F", // rosa
+  "#8D99AE", // cinza
+] as const;
+
+const hexColor = z
+  .string()
+  .regex(/^#[0-9a-fA-F]{6}$/, "Escolha uma cor válida.")
+  .transform((v) => v.toUpperCase());
+
+/** Emoji ou símbolo curto (alguns emojis têm vários caracteres por baixo). */
+const icon = z
+  .string()
+  .trim()
+  .min(1, "Escolha um emoji.")
+  .max(16, "Use só um emoji.");
+
+const id = z.uuid("Item inválido.");
+
+export const categoryInput = z.object({
+  name: z.string().trim().min(1, "Dê um nome para a categoria.").max(50, "Nome longo demais."),
+  color: hexColor,
+  icon,
+});
+export type CategoryInput = z.infer<typeof categoryInput>;
+
+export const categoryUpdate = categoryInput.extend({ id });
+export const categoryId = z.object({ id });
+
+/** Campo opcional do formulário: texto vazio vira `null`. */
+function optional<T extends z.ZodType>(schema: T) {
+  return z.preprocess((v) => (v === "" || v === undefined ? null : v), schema.nullable());
+}
+
+export const TASK_PRIORITIES = ["low", "medium", "high"] as const;
+export type TaskPriority = (typeof TASK_PRIORITIES)[number];
+
+export const dateString = z.string().refine(isDateString, "Escolha uma data válida.");
+
+export const taskInput = z.object({
+  title: z.string().trim().min(1, "Dê um título para a tarefa.").max(200, "Título longo demais."),
+  date: dateString,
+  time: optional(z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Horário inválido.")),
+  categoryId: optional(id),
+  color: optional(hexColor),
+  icon: optional(icon),
+  priority: optional(z.enum(TASK_PRIORITIES, "Prioridade inválida.")),
+});
+export type TaskInput = z.infer<typeof taskInput>;
+
+export const taskUpdate = taskInput.extend({ id });
+export const taskId = z.object({ id });
+export const taskMigrate = z.object({ id, toDate: dateString });

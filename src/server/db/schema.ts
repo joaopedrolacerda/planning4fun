@@ -1,0 +1,99 @@
+import {
+  type AnyPgColumn,
+  date,
+  index,
+  jsonb,
+  pgEnum,
+  pgTable,
+  text,
+  time,
+  timestamp,
+  unique,
+  uuid,
+} from "drizzle-orm/pg-core";
+
+import { user } from "./auth-schema";
+
+// Tabelas do Better Auth (user, session, account, verification), geradas pela CLI `auth generate`.
+export * from "./auth-schema";
+
+const timestamps = {
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+};
+
+export const invite = pgTable("invite", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  code: text("code").notNull().unique(),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  usedAt: timestamp("used_at", { withTimezone: true }),
+  // Se a conta for removida, o convite continua no histórico sem o vínculo.
+  usedBy: text("used_by").references(() => user.id, { onDelete: "set null" }),
+  ...timestamps,
+});
+
+export const category = pgTable(
+  "category",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    color: text("color").notNull(), // hex, ex.: #F4A261
+    icon: text("icon").notNull(), // emoji
+    ...timestamps,
+  },
+  (t) => [index("category_user_id_idx").on(t.userId)],
+);
+
+export const taskPriority = pgEnum("task_priority", ["low", "medium", "high"]);
+export const taskStatus = pgEnum("task_status", ["pending", "done", "cancelled", "migrated"]);
+
+export const task = pgTable(
+  "task",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    title: text("title").notNull(),
+    date: date("date", { mode: "string" }).notNull(), // YYYY-MM-DD
+    time: time("time"),
+    categoryId: uuid("category_id").references(() => category.id, { onDelete: "set null" }),
+    color: text("color"), // sobrescreve a cor da categoria
+    icon: text("icon"), // sobrescreve o ícone da categoria
+    priority: taskPriority("priority"),
+    status: taskStatus("status").default("pending").notNull(),
+    migratedToId: uuid("migrated_to_id").references((): AnyPgColumn => task.id, {
+      onDelete: "set null",
+    }),
+    ...timestamps,
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .defaultNow()
+      .$onUpdate(() => new Date())
+      .notNull(),
+  },
+  (t) => [index("task_user_id_date_idx").on(t.userId, t.date)],
+);
+
+export const dailyNote = pgTable(
+  "daily_note",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    date: date("date", { mode: "string" }).notNull(), // YYYY-MM-DD
+    content: jsonb("content").notNull(), // documento do Tiptap
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .defaultNow()
+      .$onUpdate(() => new Date())
+      .notNull(),
+  },
+  (t) => [unique("daily_note_user_id_date_unique").on(t.userId, t.date)],
+);
+
+export type Invite = typeof invite.$inferSelect;
+export type Category = typeof category.$inferSelect;
+export type Task = typeof task.$inferSelect;
+export type DailyNote = typeof dailyNote.$inferSelect;

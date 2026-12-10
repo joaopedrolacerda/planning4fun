@@ -1,0 +1,25 @@
+{
+	"$schema": "node_modules/wrangler/config-schema.json",
+	"main": ".open-next/worker.js",
+	"name": "app",
+	"compatibility_date": "2026-12-07",
+	"compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+	"assets": {
+		"directory": ".open-next/assets",
+		"binding": "ASSETS"
+	},
+	"services": [
+		{
+			// Self-reference service binding, o nome precisa ser igual ao do worker
+			// https://opennext.js.org/cloudflare/caching
+			"binding": "WORKER_SELF_REFERENCE",
+			"service": "app"
+		}
+	],
+	"images": {
+		// Otimização de imagens: https://opennext.js.org/cloudflare/howtos/image
+		"binding": "IMAGES"
+	}
+	// Sem cache incremental no R2 por enquanto: o app é quase todo dinâmico (por usuário).
+	// Para ativar: https://opennext.js.org/cloudflare/caching
+}

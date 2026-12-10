@@ -1,0 +1,72 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { z } from "zod";
+
+import { taskId, taskInput, taskMigrate, taskUpdate } from "@/lib/validation";
+import { requireSession } from "@/server/auth";
+import {
+  createTask,
+  deleteTask,
+  migrateTask,
+  setTaskCancelled,
+  type TaskFailure,
+  toggleTaskDone,
+  updateTask,
+} from "@/server/tasks";
+
+import { type ActionResult, fail, validationError } from "./result";
+
+const failureMessage: Record<TaskFailure, string> = {
+  not_found: "Tarefa não encontrada. Ela pode ter sido alterada; recarregue a página.",
+  invalid_category: "Categoria não encontrada.",
+  not_pending: "Só tarefas pendentes podem ser migradas.",
+  same_date: "Escolha um dia diferente do atual.",
+};
+
+// Uma tarefa aparece no dia, na semana e no mês: atualiza todas as visões.
+function refresh() {
+  revalidatePath("/", "layout");
+}
+
+async function run<S extends z.ZodType>(
+  schema: S,
+  input: unknown,
+  action: (userId: string, data: z.infer<S>) => Promise<{ ok: true } | { ok: false; reason: TaskFailure }>,
+): Promise<ActionResult> {
+  const { user } = await requireSession();
+  const parsed = schema.safeParse(input);
+  if (!parsed.success) return validationError(parsed.error);
+  const result = await action(user.id, parsed.data);
+  if (!result.ok) return fail(failureMessage[result.reason]);
+  refresh();
+  return { ok: true, data: undefined };
+}
+
+export async function createTaskAction(input: unknown) {
+  return run(taskInput, input, (userId, data) => createTask(userId, data));
+}
+
+export async function updateTaskAction(input: unknown) {
+  return run(taskUpdate, input, (userId, { id, ...data }) => updateTask(userId, id, data));
+}
+
+export async function toggleTaskDoneAction(input: unknown) {
+  return run(taskId, input, (userId, { id }) => toggleTaskDone(userId, id));
+}
+
+export async function setTaskCancelledAction(input: unknown) {
+  return run(taskId.extend({ cancelled: z.boolean() }), input, (userId, { id, cancelled }) =>
+    setTaskCancelled(userId, id, cancelled),
+  );
+}
+
+export async function migrateTaskAction(input: unknown) {
+  return run(taskMigrate, input, (userId, { id, toDate }) => migrateTask(userId, id, toDate));
+}
+
+export async function deleteTaskAction(input: unknown) {
+  return run(taskId, input, async (userId, { id }) =>
+    (await deleteTask(userId, id)) ? { ok: true } : { ok: false, reason: "not_found" },
+  );
+}
