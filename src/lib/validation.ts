@@ -66,17 +66,28 @@ export const taskId = z.object({ id });
 export const taskMigrate = z.object({ id, toDate: dateString });
 
 // Nota diária: documento do Tiptap (JSON). O conteúdo é renderizado só pelo
-// próprio editor, então basta garantir a forma de documento e um tamanho máximo.
+// próprio editor, então basta garantir a forma de documento, um tamanho máximo e que
+// as imagens sejam do próprio app (ADR 0011).
 export const NOTE_MAX_BYTES = 200_000;
+
+/** Endereço de uma imagem enviada: `/api/imagens/<id>`. */
+export const IMAGE_SRC = /^\/api\/imagens\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+/** Todas as imagens do documento apontam para `/api/imagens/<id>` (nada de imagens de fora). */
+function onlyOwnImages(node: unknown): boolean {
+  if (!node || typeof node !== "object") return true;
+  const { type, attrs, content } = node as { type?: unknown; attrs?: { src?: unknown }; content?: unknown };
+  if (type === "image" && (typeof attrs?.src !== "string" || !IMAGE_SRC.test(attrs.src))) return false;
+  return !Array.isArray(content) || content.every(onlyOwnImages);
+}
 
 const noteDoc = z
   .object({ type: z.literal("doc"), content: z.array(z.record(z.string(), z.unknown())).optional() })
   .passthrough();
 
-export const noteContent = noteDoc.refine(
-  (doc) => new TextEncoder().encode(JSON.stringify(doc)).length <= NOTE_MAX_BYTES,
-  "A nota ficou grande demais.",
-);
+export const noteContent = noteDoc
+  .refine((doc) => new TextEncoder().encode(JSON.stringify(doc)).length <= NOTE_MAX_BYTES, "A nota ficou grande demais.")
+  .refine(onlyOwnImages, "Imagem inválida.");
 export type NoteContent = z.infer<typeof noteContent>;
 
 /** Posição na área de notas (ADR 0009): x em fração da largura, y em px a partir do topo. */
@@ -87,12 +98,45 @@ const notePosition = {
 };
 export type NotePosition = { x: number; y: number };
 
-/** Tipos de anotação na página do dia (ADR 0010). */
-export const NOTE_KINDS = ["postit", "text"] as const;
+/** Tipos de anotação na página do dia (ADR 0010 e 0011). */
+export const NOTE_KINDS = ["postit", "text", "image"] as const;
 export type NoteKind = (typeof NOTE_KINDS)[number];
 
-export const noteCreate = z.object({ date: dateString, kind: z.enum(NOTE_KINDS).default("postit"), ...notePosition });
+/** Largura da imagem solta, em px. */
+export const IMAGE_MIN_WIDTH = 64;
+export const IMAGE_MAX_WIDTH = 2000;
+const imageWidth = z.number().int().min(IMAGE_MIN_WIDTH).max(IMAGE_MAX_WIDTH);
+
+export const noteCreate = z
+  .object({
+    date: dateString,
+    kind: z.enum(NOTE_KINDS).default("postit"),
+    ...notePosition,
+    imageId: id.optional(),
+    width: imageWidth.optional(),
+  })
+  .refine((note) => note.kind !== "image" || (note.imageId && note.width), "Imagem inválida.")
+  // Só a imagem solta guarda imagem e largura.
+  .transform((note) => (note.kind === "image" ? note : { ...note, imageId: undefined, width: undefined }));
+export type NoteCreate = z.infer<typeof noteCreate>;
+export const noteResize = z.object({ id, width: imageWidth });
 export const noteContentSave = z.object({ id, content: noteContent });
 export const noteMove = z.object({ id, ...notePosition });
 export const noteId = z.object({ id });
 export const noteRecolor = z.object({ id, color: z.enum(NOTE_COLOR_KEYS, "Cor inválida.") });
+
+// Imagens (ADR 0011): tipos aceitos, descobertos pelos primeiros bytes do arquivo.
+export const IMAGE_MAX_BYTES = 5 * 1024 * 1024;
+export const IMAGE_TYPES = ["image/png", "image/jpeg", "image/webp", "image/gif"] as const;
+export type ImageType = (typeof IMAGE_TYPES)[number];
+
+/** Tipo da imagem pelos primeiros bytes, ou `null` se não for PNG, JPEG, WebP nem GIF. */
+export function sniffImageType(bytes: Uint8Array): ImageType | null {
+  const ascii = (from: number, to: number) => String.fromCharCode(...bytes.subarray(from, to));
+  if (bytes.length >= 8 && bytes[0] === 0x89 && ascii(1, 4) === "PNG" && bytes[4] === 0x0d && bytes[5] === 0x0a)
+    return "image/png";
+  if (bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) return "image/jpeg";
+  if (bytes.length >= 6 && (ascii(0, 6) === "GIF87a" || ascii(0, 6) === "GIF89a")) return "image/gif";
+  if (bytes.length >= 12 && ascii(0, 4) === "RIFF" && ascii(8, 12) === "WEBP") return "image/webp";
+  return null;
+}

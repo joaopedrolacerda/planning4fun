@@ -77,6 +77,17 @@ export const task = pgTable(
   (t) => [index("task_user_id_date_idx").on(t.userId, t.date)],
 );
 
+// Imagens enviadas (ADR 0011): o arquivo fica no R2 em `<user_id>/<id>`, aqui só os dados.
+export const image = pgTable("image", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  userId: text("user_id")
+    .notNull()
+    .references(() => user.id, { onDelete: "cascade" }),
+  contentType: text("content_type").notNull(), // descoberto pelos primeiros bytes
+  size: integer("size").notNull(), // bytes
+  ...timestamps,
+});
+
 export const dailyNote = pgTable(
   "daily_note",
   {
@@ -86,8 +97,11 @@ export const dailyNote = pgTable(
       .references(() => user.id, { onDelete: "cascade" }),
     date: date("date", { mode: "string" }).notNull(), // YYYY-MM-DD
     content: jsonb("content").notNull(), // documento do Tiptap
-    kind: text("kind").default("postit").notNull(), // "postit" ou "text" (texto livre, ADR 0010)
+    kind: text("kind").default("postit").notNull(), // "postit", "text" (ADR 0010) ou "image" (ADR 0011)
     color: text("color").default("yellow").notNull(), // nome na paleta (src/lib/note-colors.ts)
+    // Só na imagem solta: a imagem e a largura em px. Apagar a imagem apaga a anotação.
+    imageId: uuid("image_id").references(() => image.id, { onDelete: "cascade" }),
+    width: integer("width"),
     // Posição na área de notas do dia (ADR 0009): x em fração da largura (0 a 1), y em px.
     x: real("x").default(0).notNull(),
     y: integer("y").default(0).notNull(),
@@ -105,3 +119,4 @@ export type Invite = typeof invite.$inferSelect;
 export type Category = typeof category.$inferSelect;
 export type Task = typeof task.$inferSelect;
 export type DailyNote = typeof dailyNote.$inferSelect;
+export type Image = typeof image.$inferSelect;

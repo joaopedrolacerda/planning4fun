@@ -5,7 +5,7 @@ import { saveNoteContentAction } from "@/actions/notes";
 /** Espera depois da última alteração antes de salvar (ADR 0007). */
 const SAVE_DELAY_MS = 1000;
 
-export type SaveStatus = "idle" | "pending" | "saved" | "error";
+export type SaveStatus = "idle" | "pending" | "uploading" | "saved" | "error";
 
 /**
  * Última versão enviada de cada nota nesta aba. O texto é salvo sem revalidar a página,

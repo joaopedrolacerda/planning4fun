@@ -1,27 +1,42 @@
 "use client";
 
-import { Plus, StickyNote, Type } from "lucide-react";
+import { ImagePlus, Plus, StickyNote, Type } from "lucide-react";
 import {
   type MouseEvent,
   type PointerEvent,
   type ReactNode,
   useCallback,
+  useEffect,
   useRef,
   useState,
 } from "react";
 import { toast } from "sonner";
 
-import { createNoteAction, deleteNoteAction, moveNoteAction, recolorNoteAction } from "@/actions/notes";
+import {
+  createNoteAction,
+  deleteNoteAction,
+  moveNoteAction,
+  recolorNoteAction,
+  resizeNoteAction,
+} from "@/actions/notes";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { useTaskDialogs } from "@/components/tarefas/task-dialogs";
 import { Button } from "@/components/ui/button";
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger } from "@/components/ui/context-menu";
 import { type DateString, formatDayLong } from "@/lib/dates";
 import { DEFAULT_NOTE_COLOR, isNoteColor, type NoteColor } from "@/lib/note-colors";
-import { NOTE_MAX_Y, type NoteKind, type NotePosition } from "@/lib/validation";
+import { IMAGE_TYPES, NOTE_MAX_Y, type NoteKind, type NotePosition } from "@/lib/validation";
 
 import { type SaveStatus } from "./note-autosave";
+import { LooseImage } from "./loose-image";
 import { clampPosition, LooseNote, noteWidth, type NoteView } from "./loose-note";
+import { imageFromClipboard, uploadImage } from "./upload-image";
+
+type Point = { x: number; y: number };
+type ImageData = { imageId: string; width: number };
+
+/** Colar com o foco num destes elementos é do próprio elemento (texto, campo). */
+const KEEPS_PASTE = "input, textarea, select, [contenteditable], [role=dialog]";
 
 /** Espaço livre abaixo da anotação mais baixa, para caber a próxima. */
 const FREE_SPACE_BELOW = 192;
@@ -54,7 +69,12 @@ export function DayCanvas({ date, notes: initialNotes, children }: Props) {
   const { newTask } = useTaskDialogs();
   const canvasRef = useRef<HTMLDivElement>(null);
   const actionsRef = useRef<HTMLDivElement>(null);
-  const menuPoint = useRef<{ x: number; y: number } | null>(null);
+  const menuPoint = useRef<Point | null>(null);
+  // Último ponto do ponteiro sobre a página, em coordenadas da tela: onde a imagem colada entra.
+  const pointerPoint = useRef<Point | null>(null);
+  // Onde pôr a imagem escolhida no seletor de arquivos (`null`: abaixo das outras).
+  const filePoint = useRef<Point | null>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   const [notes, setNotes] = useState(initialNotes);
   const [heights, setHeights] = useState<Record<string, number>>({});
@@ -71,41 +91,45 @@ export function DayCanvas({ date, notes: initialNotes, children }: Props) {
     setHeights((current) => (current[id] === value ? current : { ...current, [id]: value }));
   }, []);
 
-  async function create(kind: NoteKind, position: NotePosition) {
+  async function create(kind: NoteKind, position: NotePosition, image?: ImageData) {
     // Uma criação por vez: a anotação só aparece quando o servidor responde.
     if (creating) return;
     setCreating(true);
     setStatus("pending");
-    const result = await createNoteAction({ date, kind, ...position, y: Math.min(position.y, NOTE_MAX_Y) });
+    const result = await createNoteAction({ date, kind, ...position, y: Math.min(position.y, NOTE_MAX_Y), ...image });
     setCreating(false);
     if (!result.ok) {
       setStatus("error");
       toast.error(result.error);
       return;
     }
-    const { id, x, y, color, updatedAt } = result.data;
+    const { id, x, y, color, updatedAt, imageId, width } = result.data;
+    const createdKind: NoteKind = result.data.kind === "text" || result.data.kind === "image" ? result.data.kind : "postit";
     setNotes((current) => [
       ...current,
       {
         id,
-        kind: result.data.kind === "text" ? "text" : "postit",
+        kind: createdKind,
         x,
         y,
         color: isNoteColor(color) ? color : DEFAULT_NOTE_COLOR,
         content: null,
         updatedAt,
+        imageId,
+        width,
       },
     ]);
-    setAutoFocusId(id);
+    if (createdKind !== "image") setAutoFocusId(id);
     setTopId(id);
     setStatus("saved");
   }
 
-  function createAt(kind: NoteKind, point: { x: number; y: number }) {
+  function createAt(kind: NoteKind, point: Point, image?: ImageData) {
     const canvas = canvasRef.current;
     if (!canvas) return;
     const rect = canvas.getBoundingClientRect();
-    void create(kind, clampPosition(point.x - rect.left, point.y - rect.top, rect.width, noteWidth(kind)));
+    const width = image ? Math.min(image.width, rect.width) : noteWidth(kind);
+    void create(kind, clampPosition(point.x - rect.left, point.y - rect.top, rect.width, width), image);
   }
 
   function createAtMenuPoint(kind: NoteKind) {
@@ -113,10 +137,55 @@ export function DayCanvas({ date, notes: initialNotes, children }: Props) {
   }
 
   // Abaixo da anotação mais baixa e dos botões do fim da página.
-  function createBelow(kind: NoteKind) {
+  function createBelow(kind: NoteKind, image?: ImageData) {
     const actions = actionsRef.current;
     const actionsBottom = actions ? actions.offsetTop + actions.offsetHeight : 0;
-    void create(kind, { x: 0, y: Math.round(Math.max(lowest, actionsBottom) + 16) });
+    void create(kind, { x: 0, y: Math.round(Math.max(lowest, actionsBottom) + 16) }, image);
+  }
+
+  /** Envia a imagem e põe solta no ponto (coordenadas da tela) ou abaixo das outras. */
+  async function placeImage(file: File, point: Point | null) {
+    if (creating) return;
+    setStatus("uploading");
+    const uploaded = await uploadImage(file);
+    if (!uploaded) {
+      setStatus("error");
+      return;
+    }
+    const image = { imageId: uploaded.id, width: uploaded.width };
+    if (point) createAt("image", point, image);
+    else createBelow("image", image);
+  }
+
+  function chooseImage(point: Point | null) {
+    filePoint.current = point;
+    fileInputRef.current?.click();
+  }
+
+  // Colar uma imagem com o foco fora de um texto: imagem solta onde o ponteiro estava.
+  const placeImageRef = useRef(placeImage);
+  useEffect(() => {
+    placeImageRef.current = placeImage;
+  });
+  useEffect(() => {
+    const onPaste = (event: ClipboardEvent) => {
+      const target = event.target instanceof Element ? event.target : document.activeElement;
+      if (target?.closest(KEEPS_PASTE)) return;
+      const file = imageFromClipboard(event.clipboardData);
+      if (!file) return;
+      event.preventDefault();
+      void placeImageRef.current(file, pointerPoint.current);
+    };
+    document.addEventListener("paste", onPaste);
+    return () => document.removeEventListener("paste", onPaste);
+  }, []);
+
+  async function resize(id: string, width: number) {
+    setNotes((current) => current.map((note) => (note.id === id ? { ...note, width } : note)));
+    setStatus("pending");
+    const result = await resizeNoteAction({ id, width });
+    setStatus(result.ok ? "saved" : "error");
+    if (!result.ok) toast.error(result.error);
   }
 
   async function move(id: string, position: NotePosition) {
@@ -168,6 +237,9 @@ export function DayCanvas({ date, notes: initialNotes, children }: Props) {
           data-day-canvas
           onContextMenu={rememberPoint}
           onPointerDown={rememberPoint}
+          onPointerMove={(event) => {
+            pointerPoint.current = { x: event.clientX, y: event.clientY };
+          }}
           onDoubleClick={onDoubleClick}
           // O menu deixa a área sem seleção de texto; com mouse, o texto da página continua selecionável.
           className="relative mx-auto flex w-full max-w-3xl flex-col gap-6 p-4 pointer-fine:select-text"
@@ -178,7 +250,7 @@ export function DayCanvas({ date, notes: initialNotes, children }: Props) {
           <div ref={actionsRef} data-canvas-actions className="flex flex-wrap items-center justify-end gap-2">
             <p className="mr-auto text-xs text-muted-foreground/80">
               <span className="pointer-coarse:hidden">
-                Clique duas vezes para escrever, ou use o botão direito para colar um post-it.
+                Clique duas vezes para escrever, use o botão direito para um post-it ou cole uma imagem.
               </span>
               <span className="hidden pointer-coarse:inline">
                 Toque e segure em qualquer lugar para escrever ou colar um post-it.
@@ -202,9 +274,47 @@ export function DayCanvas({ date, notes: initialNotes, children }: Props) {
                 {kind === "text" ? "Novo texto" : "Novo post-it"}
               </Button>
             ))}
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              disabled={creating || status === "uploading"}
+              onClick={(event) => {
+                event.currentTarget.blur();
+                chooseImage(null);
+              }}
+            >
+              <ImagePlus />
+              Adicionar imagem
+            </Button>
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept={IMAGE_TYPES.join(",")}
+              aria-label="Arquivo de imagem"
+              className="hidden"
+              onChange={(event) => {
+                const file = event.target.files?.[0];
+                event.target.value = "";
+                if (file) void placeImage(file, filePoint.current);
+              }}
+            />
           </div>
 
-          {notes.map((note) => (
+          {notes.map((note) =>
+            note.kind === "image" && note.imageId && note.width ? (
+              <LooseImage
+                key={note.id}
+                note={{ ...note, imageId: note.imageId, width: note.width }}
+                boardRef={canvasRef}
+                onTop={note.id === topId}
+                onFocus={setTopId}
+                onMove={move}
+                onResize={resize}
+                onDelete={requestDelete}
+                onHeight={onHeight}
+              />
+            ) : (
             <LooseNote
               key={note.id}
               note={note}
@@ -218,7 +328,8 @@ export function DayCanvas({ date, notes: initialNotes, children }: Props) {
               onDelete={requestDelete}
               onHeight={onHeight}
             />
-          ))}
+            ),
+          )}
         </ContextMenuTrigger>
         <ContextMenuContent>
           <ContextMenuItem onClick={() => createAtMenuPoint("text")}>
@@ -228,6 +339,10 @@ export function DayCanvas({ date, notes: initialNotes, children }: Props) {
           <ContextMenuItem onClick={() => createAtMenuPoint("postit")}>
             <StickyNote />
             Post-it aqui
+          </ContextMenuItem>
+          <ContextMenuItem onClick={() => chooseImage(menuPoint.current)}>
+            <ImagePlus />
+            Imagem aqui
           </ContextMenuItem>
           <ContextMenuItem onClick={() => newTask(date)}>
             <Plus />
@@ -254,6 +369,7 @@ function SaveStatusText({ status }: { status: SaveStatus }) {
   return (
     <p role="status" className="text-xs text-muted-foreground">
       {status === "pending" && "Salvando…"}
+      {status === "uploading" && "Enviando imagem…"}
       {status === "saved" && "Salvo"}
       {status === "error" && <span className="text-destructive">Não foi possível salvar.</span>}
     </p>

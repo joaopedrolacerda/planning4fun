@@ -50,12 +50,14 @@ export default async function DayPage({ params }: PageProps<"/dia/[data]">) {
         date={date}
         notes={notes.map((note) => ({
           id: note.id,
-          kind: note.kind === "text" ? "text" : "postit",
+          kind: note.kind === "text" || note.kind === "image" ? note.kind : "postit",
           x: note.x,
           y: note.y,
           color: isNoteColor(note.color) ? note.color : DEFAULT_NOTE_COLOR,
           content: note.content as JSONContent,
           updatedAt: note.updatedAt.toISOString(),
+          imageId: note.imageId,
+          width: note.width,
         }))}
       >
         <CalendarHeader

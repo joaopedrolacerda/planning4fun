@@ -24,6 +24,7 @@
     "@base-ui/react": "^1.9.0",
     "@opennextjs/cloudflare": "1.20.20",
     "@tiptap/extension-bubble-menu": "3.35.2",
+    "@tiptap/extension-image": "3.35.2",
     "@tiptap/extension-list": "^3.35.2",
     "@tiptap/extensions": "3.35.2",
     "@tiptap/pm": "^3.35.2",

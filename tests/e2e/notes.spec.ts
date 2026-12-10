@@ -230,6 +230,7 @@ test("nota deixada vazia some sozinha ao sair dela", async ({ page }, testInfo) 
   await gotoHydrated(page, `/dia/${date}`);
   await page.getByRole("button", { name: "Novo post-it" }).click();
   await expect(notes(page)).toHaveCount(1);
+  await expect(noteText(notes(page).first())).toBeFocused();
 
   // Sai da nota sem escrever nada.
   await page.getByRole("heading", { level: 1 }).click();
@@ -375,6 +376,7 @@ test("um post-it pode ficar por cima das tarefas, e a tarefa continua lá", asyn
   await openMenuAt(page, { x: area.x + area.width - 40, y: area.y + 8 }, isMobile);
   await page.getByRole("menuitem", { name: "Post-it aqui" }).click();
   await expect(notes(page)).toHaveCount(1);
+  await expect(noteText(notes(page).first())).toBeFocused();
   await page.keyboard.type("Lembrete em cima da tarefa");
   await expectSavedAfterTyping(page);
 

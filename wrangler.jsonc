@@ -27,6 +27,13 @@
 			"id": "cc741edf53d24637ada996ecce005b5f"
 		}
 	],
+	"r2_buckets": [
+		{
+			// Imagens das anotações (ADR 0011). Privado: servido por /api/imagens/<id>.
+			"binding": "UPLOADS",
+			"bucket_name": "planner4fun-imagens"
+		}
+	],
 	"images": {
 		// Otimização de imagens: https://opennext.js.org/cloudflare/howtos/image
 		"binding": "IMAGES"

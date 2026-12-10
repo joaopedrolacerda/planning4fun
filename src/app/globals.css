@@ -148,6 +148,13 @@
   .note-content blockquote {
     @apply border-l-2 pl-3 text-muted-foreground;
   }
+  /* Imagem colada no texto: no máximo a largura da anotação. */
+  .note-content img {
+    @apply block h-auto max-w-full rounded-md;
+  }
+  .note-content img.ProseMirror-selectednode {
+    @apply ring-2 ring-ring;
+  }
   .note-content code {
     @apply rounded bg-muted px-1 font-mono text-sm;
   }

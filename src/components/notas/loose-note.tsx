@@ -1,5 +1,6 @@
 "use client";
 
+import { Image } from "@tiptap/extension-image";
 import { TaskItem, TaskList } from "@tiptap/extension-list";
 import { Placeholder } from "@tiptap/extensions";
 import { EditorContent, type JSONContent, useEditor } from "@tiptap/react";
@@ -18,6 +19,7 @@ import { cn } from "@/lib/utils";
 
 import { NoteAutosave, type SaveStatus, startingContent } from "./note-autosave";
 import { SelectionToolbar } from "./note-toolbar";
+import { imageFromClipboard, uploadImage } from "./upload-image";
 
 /** Largura de um post-it (px); em telas estreitas, a largura toda da página. */
 export const NOTE_WIDTH = 256;
@@ -37,6 +39,9 @@ export type NoteView = NotePosition & {
   color: NoteColor;
   content: JSONContent | null;
   updatedAt: string | null;
+  /** Só na imagem solta. */
+  imageId: string | null;
+  width: number | null;
 };
 
 type Props = {
@@ -101,9 +106,27 @@ export function LooseNote({
         },
       }),
       Placeholder.configure({ placeholder: "Escreva…" }),
+      // Imagens coladas no texto (ADR 0011): só endereços /api/imagens/<id>, nunca base64.
+      Image.configure({ inline: false, allowBase64: false }),
     ],
     content: initial,
     editorProps: {
+      // Imagem colada vai para o servidor e entra no texto como /api/imagens/<id>.
+      handlePaste: (view, event) => {
+        const file = imageFromClipboard(event.clipboardData);
+        if (!file) return false;
+        event.preventDefault();
+        onStatus("uploading");
+        void uploadImage(file).then((uploaded) => {
+          if (!uploaded) {
+            onStatus("error");
+            return;
+          }
+          const node = view.state.schema.nodes.image?.create({ src: uploaded.url });
+          if (node && !view.isDestroyed) view.dispatch(view.state.tr.replaceSelectionWith(node).scrollIntoView());
+        });
+        return true;
+      },
       attributes: {
         role: "textbox",
         "aria-multiline": "true",
