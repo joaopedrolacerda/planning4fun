@@ -4,14 +4,15 @@ import { notFound } from "next/navigation";
 
 import { CalendarHeader } from "@/components/calendario/calendar-header";
 import { TodayBadge } from "@/components/calendario/today-badge";
+import { WeekStrip } from "@/components/calendario/week-strip";
 import { ZoomGesture } from "@/components/calendario/zoom-gesture";
 import { DailyNoteEditor } from "@/components/notas/daily-note-editor";
 import { NewTaskButton } from "@/components/tarefas/new-task-button";
 import { OverdueSection } from "@/components/tarefas/overdue";
 import { TaskItem } from "@/components/tarefas/task-item";
 import { type CalendarContext, dayHref } from "@/lib/calendar-routes";
-import { addDaysTo, capitalize, formatDayLong, isDateString } from "@/lib/dates";
-import { type TaskView, toTaskView } from "@/lib/task-view";
+import { addDaysTo, capitalize, formatDayLong, isDateString, weekRange } from "@/lib/dates";
+import { groupByDate, type TaskView, toTaskView } from "@/lib/task-view";
 import { requireSession } from "@/server/auth";
 import { getNote } from "@/server/notes";
 import { listOverdueTasks, listTasks } from "@/server/tasks";
@@ -27,12 +28,16 @@ export default async function DayPage({ params }: PageProps<"/dia/[data]">) {
   if (!isDateString(date)) notFound();
   const context: CalendarContext = { view: "dia", date, start: date, end: date };
 
+  // A semana inteira numa consulta: o dia usa as dele, a faixa da semana usa o resto.
   // As atrasadas (pendentes antes deste dia) só aparecem se este dia for hoje no navegador.
-  const [tasks, overdue, note] = await Promise.all([
-    listTasks(user.id, date, date).then((list) => list.map(toTaskView)),
+  const week = weekRange(date);
+  const [weekTasks, overdue, note] = await Promise.all([
+    listTasks(user.id, week.start, week.end).then((list) => list.map(toTaskView)),
     listOverdueTasks(user.id, date).then((list) => list.map(toTaskView)),
     getNote(user.id, date),
   ]);
+  const tasksByDay = groupByDate(weekTasks);
+  const tasks = tasksByDay.get(date) ?? [];
   const timed = tasks.filter((t) => t.time);
   const untimed = tasks.filter((t) => !t.time);
 
@@ -46,6 +51,8 @@ export default async function DayPage({ params }: PageProps<"/dia/[data]">) {
           prev={{ href: dayHref(addDaysTo(date, -1)), label: "Dia anterior" }}
           next={{ href: dayHref(addDaysTo(date, 1)), label: "Próximo dia" }}
         />
+
+        <WeekStrip date={date} tasksByDay={Object.fromEntries(tasksByDay)} />
 
         <OverdueSection date={date} tasks={overdue} />
 

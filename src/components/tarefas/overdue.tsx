@@ -7,13 +7,22 @@ import { hasOverdue, type TaskView } from "@/lib/task-view";
 import { TaskItem } from "./task-item";
 
 /** Marca vermelha nos dias com tarefa atrasada (semana e mês). "Hoje" vem do navegador. */
-export function OverdueMark({ date, tasks }: { date: DateString; tasks: TaskView[] | undefined }) {
+export function OverdueMark({
+  date,
+  tasks,
+  compact = false,
+}: {
+  date: DateString;
+  tasks: TaskView[] | undefined;
+  /** Só a bolinha, com o texto apenas para leitores de tela (ex.: faixa da semana). */
+  compact?: boolean;
+}) {
   const isClient = useIsClient();
   if (!isClient || !hasOverdue(date, tasks, today())) return null;
   return (
     <span data-overdue className="inline-flex items-center gap-1 text-xs font-medium text-destructive">
       <span aria-hidden className="size-2 rounded-full bg-destructive" />
-      <span className="sr-only sm:not-sr-only">atrasada</span>
+      <span className={compact ? "sr-only" : "sr-only sm:not-sr-only"}>atrasada</span>
     </span>
   );
 }
