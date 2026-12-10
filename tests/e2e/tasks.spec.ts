@@ -207,8 +207,10 @@ test("concluir, voltar para pendente, cancelar, reabrir e excluir", async ({ pag
   await page.getByRole("button", { name: "Marcar como feita: Lavar a louça" }).click();
   await expect(task(page, "Lavar a louça")).toHaveAttribute("data-status", "done");
   await expect(task(page, "Lavar a louça")).toContainText("✕");
+  await expect(task(page, "Lavar a louça").locator(".line-through")).toBeVisible();
   await page.getByRole("button", { name: "Voltar para pendente: Lavar a louça" }).click();
   await expect(task(page, "Lavar a louça")).toHaveAttribute("data-status", "pending");
+  await expect(task(page, "Lavar a louça").locator(".line-through")).toHaveCount(0);
 
   // Cancelar: riscada, mas visível.
   await openActions(page, "Lavar a louça");

@@ -110,8 +110,10 @@ export function TaskItem({ task, compact, overdueToday, sortable }: Props) {
         <span
           className={cn(
             "truncate",
-            task.status === "cancelled" && "text-muted-foreground line-through",
-            (task.status === "done" || task.status === "migrated") && "text-muted-foreground",
+            // Feita: riscada e apagada. Cancelada: riscada e mais apagada ainda.
+            task.status === "done" && "text-muted-foreground line-through",
+            task.status === "cancelled" && "text-muted-foreground/60 line-through",
+            task.status === "migrated" && "text-muted-foreground",
           )}
         >
           {task.time && <span className="mr-1.5 tabular-nums text-muted-foreground">{task.time}</span>}
