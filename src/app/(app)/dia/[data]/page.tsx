@@ -6,7 +6,7 @@ import { CalendarHeader } from "@/components/calendario/calendar-header";
 import { TodayBadge } from "@/components/calendario/today-badge";
 import { WeekStrip } from "@/components/calendario/week-strip";
 import { ZoomGesture } from "@/components/calendario/zoom-gesture";
-import { DailyNoteEditor } from "@/components/notas/daily-note-editor";
+import { NotesBoard } from "@/components/notas/notes-board";
 import { DayContextMenu } from "@/components/tarefas/day-context-menu";
 import { NewTaskButton } from "@/components/tarefas/new-task-button";
 import { OverdueSection } from "@/components/tarefas/overdue";
@@ -15,7 +15,7 @@ import { type CalendarContext, dayHref } from "@/lib/calendar-routes";
 import { addDaysTo, capitalize, formatDayLong, isDateString, weekRange } from "@/lib/dates";
 import { groupByDate, type TaskView, toTaskView } from "@/lib/task-view";
 import { requireSession } from "@/server/auth";
-import { getNote } from "@/server/notes";
+import { listNotes } from "@/server/notes";
 import { listOverdueTasks, listTasks } from "@/server/tasks";
 
 export async function generateMetadata({ params }: PageProps<"/dia/[data]">): Promise<Metadata> {
@@ -32,10 +32,10 @@ export default async function DayPage({ params }: PageProps<"/dia/[data]">) {
   // A semana inteira numa consulta: o dia usa as dele, a faixa da semana usa o resto.
   // As atrasadas (pendentes antes deste dia) só aparecem se este dia for hoje no navegador.
   const week = weekRange(date);
-  const [weekTasks, overdue, note] = await Promise.all([
+  const [weekTasks, overdue, notes] = await Promise.all([
     listTasks(user.id, week.start, week.end).then((list) => list.map(toTaskView)),
     listOverdueTasks(user.id, date).then((list) => list.map(toTaskView)),
-    getNote(user.id, date),
+    listNotes(user.id, date),
   ]);
   const tasksByDay = groupByDate(weekTasks);
   const tasks = tasksByDay.get(date) ?? [];
@@ -69,11 +69,16 @@ export default async function DayPage({ params }: PageProps<"/dia/[data]">) {
           )}
         </DayContextMenu>
 
-        <DailyNoteEditor
+        <NotesBoard
           key={date}
           date={date}
-          content={(note?.content as JSONContent | undefined) ?? null}
-          updatedAt={note?.updatedAt.toISOString() ?? null}
+          notes={notes.map((note) => ({
+            id: note.id,
+            x: note.x,
+            y: note.y,
+            content: note.content as JSONContent,
+            updatedAt: note.updatedAt.toISOString(),
+          }))}
         />
       </div>
       <NewTaskButton context={context} />

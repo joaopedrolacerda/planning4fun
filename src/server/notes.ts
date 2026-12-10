@@ -1,32 +1,59 @@
 import "server-only";
 
-import { and, eq } from "drizzle-orm";
+import { and, asc, eq } from "drizzle-orm";
 
-import type { NoteContent } from "@/lib/validation";
+import type { NoteContent, NotePosition } from "@/lib/validation";
 
 import { getDb } from "./db";
 import { dailyNote, type DailyNote } from "./db/schema";
 
+// Notas soltas do dia (ADR 0009): várias por dia, cada uma com posição na área de notas.
 // Toda função recebe o `userId` da sessão e só enxerga as notas dele.
 
-export async function getNote(userId: string, date: string): Promise<DailyNote | null> {
-  const [found] = await getDb()
+const EMPTY_DOC: NoteContent = { type: "doc", content: [{ type: "paragraph" }] };
+
+/** Notas do dia, das mais antigas para as mais novas (as novas ficam por cima). */
+export async function listNotes(userId: string, date: string): Promise<DailyNote[]> {
+  return getDb()
     .select()
     .from(dailyNote)
     .where(and(eq(dailyNote.userId, userId), eq(dailyNote.date, date)))
-    .limit(1);
-  return found ?? null;
+    .orderBy(asc(dailyNote.createdAt), asc(dailyNote.id));
 }
 
-/** Cria ou atualiza a nota do dia: no máximo uma por `(user_id, date)`. */
-export async function saveNote(userId: string, date: string, content: NoteContent): Promise<DailyNote> {
-  const [saved] = await getDb()
+export async function createNote(userId: string, date: string, position: NotePosition): Promise<DailyNote> {
+  const [created] = await getDb()
     .insert(dailyNote)
-    .values({ userId, date, content })
-    .onConflictDoUpdate({
-      target: [dailyNote.userId, dailyNote.date],
-      set: { content, updatedAt: new Date() },
-    })
+    .values({ userId, date, content: EMPTY_DOC, x: position.x, y: position.y })
     .returning();
-  return saved;
+  return created;
+}
+
+/** Retorna `null` se a nota não existir ou for de outro usuário. */
+export async function saveNoteContent(userId: string, id: string, content: NoteContent): Promise<DailyNote | null> {
+  const [saved] = await getDb()
+    .update(dailyNote)
+    .set({ content, updatedAt: new Date() })
+    .where(and(eq(dailyNote.id, id), eq(dailyNote.userId, userId)))
+    .returning();
+  return saved ?? null;
+}
+
+/** Retorna `null` se a nota não existir ou for de outro usuário. */
+export async function moveNote(userId: string, id: string, position: NotePosition): Promise<DailyNote | null> {
+  const [moved] = await getDb()
+    .update(dailyNote)
+    .set({ x: position.x, y: position.y, updatedAt: new Date() })
+    .where(and(eq(dailyNote.id, id), eq(dailyNote.userId, userId)))
+    .returning();
+  return moved ?? null;
+}
+
+/** Retorna `false` se a nota não existir ou for de outro usuário. */
+export async function deleteNote(userId: string, id: string): Promise<boolean> {
+  const rows = await getDb()
+    .delete(dailyNote)
+    .where(and(eq(dailyNote.id, id), eq(dailyNote.userId, userId)))
+    .returning({ id: dailyNote.id });
+  return rows.length > 0;
 }

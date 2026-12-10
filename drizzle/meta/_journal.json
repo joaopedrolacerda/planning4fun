@@ -8,6 +8,13 @@
       "when": 1796860712349,
       "tag": "0000_inicial",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1796914981798,
+      "tag": "0001_wealthy_tempest",
+      "breakpoints": true
     }
   ]
 }

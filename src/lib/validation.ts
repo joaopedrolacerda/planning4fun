@@ -78,4 +78,15 @@ export const noteContent = noteDoc.refine(
 );
 export type NoteContent = z.infer<typeof noteContent>;
 
-export const noteSave = z.object({ date: dateString, content: noteContent });
+/** Posição na área de notas (ADR 0009): x em fração da largura, y em px a partir do topo. */
+export const NOTE_MAX_Y = 20_000;
+const notePosition = {
+  x: z.number().min(0).max(1),
+  y: z.number().int().min(0).max(NOTE_MAX_Y),
+};
+export type NotePosition = { x: number; y: number };
+
+export const noteCreate = z.object({ date: dateString, ...notePosition });
+export const noteContentSave = z.object({ id, content: noteContent });
+export const noteMove = z.object({ id, ...notePosition });
+export const noteId = z.object({ id });

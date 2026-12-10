@@ -2,13 +2,14 @@ import {
   type AnyPgColumn,
   date,
   index,
+  integer,
   jsonb,
   pgEnum,
   pgTable,
+  real,
   text,
   time,
   timestamp,
-  unique,
   uuid,
 } from "drizzle-orm/pg-core";
 
@@ -85,12 +86,17 @@ export const dailyNote = pgTable(
       .references(() => user.id, { onDelete: "cascade" }),
     date: date("date", { mode: "string" }).notNull(), // YYYY-MM-DD
     content: jsonb("content").notNull(), // documento do Tiptap
+    // Posição na área de notas do dia (ADR 0009): x em fração da largura (0 a 1), y em px.
+    x: real("x").default(0).notNull(),
+    y: integer("y").default(0).notNull(),
+    ...timestamps,
     updatedAt: timestamp("updated_at", { withTimezone: true })
       .defaultNow()
       .$onUpdate(() => new Date())
       .notNull(),
   },
-  (t) => [unique("daily_note_user_id_date_unique").on(t.userId, t.date)],
+  // Várias notas por dia: índice para buscar as do dia, sem restrição única.
+  (t) => [index("daily_note_user_id_date_idx").on(t.userId, t.date)],
 );
 
 export type Invite = typeof invite.$inferSelect;

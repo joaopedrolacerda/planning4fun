@@ -1,7 +1,9 @@
+import { randomUUID } from "node:crypto";
+
 import { describe, expect, it } from "vitest";
 
-import { noteContent, NOTE_MAX_BYTES } from "@/lib/validation";
-import { getNote, saveNote } from "@/server/notes";
+import { NOTE_MAX_BYTES, noteContent, noteCreate, noteMove } from "@/lib/validation";
+import { createNote, deleteNote, listNotes, moveNote, saveNoteContent } from "@/server/notes";
 
 import { createTestUser } from "./db-helpers";
 
@@ -10,51 +12,67 @@ const doc = (text: string) => ({
   content: [{ type: "paragraph", content: [{ type: "text", text }] }],
 });
 
-describe("nota diária", () => {
-  it("cria na primeira vez e atualiza depois, mantendo uma nota por dia", async () => {
+describe("notas soltas", () => {
+  it("um dia pode ter várias notas, cada uma com a sua posição", async () => {
     const user = await createTestUser();
-    expect(await getNote(user, "2026-12-10")).toBeNull();
+    const a = await createNote(user, "2026-12-10", { x: 0.1, y: 40 });
+    const b = await createNote(user, "2026-12-10", { x: 0.6, y: 200 });
+    await createNote(user, "2026-12-11", { x: 0, y: 0 });
 
-    const first = await saveNote(user, "2026-12-10", doc("primeira"));
-    const second = await saveNote(user, "2026-12-10", doc("segunda"));
-
-    expect(second.id).toBe(first.id);
-    expect(second.updatedAt.getTime()).toBeGreaterThanOrEqual(first.updatedAt.getTime());
-    expect((await getNote(user, "2026-12-10"))?.content).toEqual(doc("segunda"));
+    const notes = await listNotes(user, "2026-12-10");
+    expect(notes.map((n) => n.id)).toEqual([a.id, b.id]);
+    expect(notes[0]).toMatchObject({ x: expect.closeTo(0.1, 5), y: 40 });
+    expect(notes[1]).toMatchObject({ x: expect.closeTo(0.6, 5), y: 200 });
+    expect(notes[0].content).toEqual({ type: "doc", content: [{ type: "paragraph" }] });
   });
 
-  it("cada dia tem a sua nota", async () => {
+  it("salva o texto, move e exclui", async () => {
     const user = await createTestUser();
-    await saveNote(user, "2026-12-10", doc("quinta"));
-    await saveNote(user, "2026-12-11", doc("sexta"));
+    const note = await createNote(user, "2026-12-10", { x: 0, y: 0 });
 
-    expect((await getNote(user, "2026-12-10"))?.content).toEqual(doc("quinta"));
-    expect((await getNote(user, "2026-12-11"))?.content).toEqual(doc("sexta"));
+    const saved = await saveNoteContent(user, note.id, doc("lembrar"));
+    expect(saved?.content).toEqual(doc("lembrar"));
+
+    const moved = await moveNote(user, note.id, { x: 0.5, y: 120 });
+    expect(moved).toMatchObject({ x: 0.5, y: 120 });
+    expect(moved?.content).toEqual(doc("lembrar"));
+
+    expect(await deleteNote(user, note.id)).toBe(true);
+    expect(await listNotes(user, "2026-12-10")).toEqual([]);
+    expect(await deleteNote(user, note.id)).toBe(false);
   });
 
-  it("um usuário nunca vê nem sobrescreve a nota de outro", async () => {
+  it("um usuário nunca vê, edita, move nem exclui as notas de outro", async () => {
     const ana = await createTestUser("Ana");
     const bia = await createTestUser("Bia");
-    await saveNote(ana, "2026-12-10", doc("segredo da Ana"));
+    const daAna = await createNote(ana, "2026-12-10", { x: 0.2, y: 10 });
+    await saveNoteContent(ana, daAna.id, doc("segredo da Ana"));
 
-    expect(await getNote(bia, "2026-12-10")).toBeNull();
+    expect(await listNotes(bia, "2026-12-10")).toEqual([]);
+    expect(await saveNoteContent(bia, daAna.id, doc("invadida"))).toBeNull();
+    expect(await moveNote(bia, daAna.id, { x: 0.9, y: 999 })).toBeNull();
+    expect(await deleteNote(bia, daAna.id)).toBe(false);
 
-    // A Bia salvando no mesmo dia cria a nota dela, sem tocar na da Ana.
-    await saveNote(bia, "2026-12-10", doc("da Bia"));
-    expect((await getNote(ana, "2026-12-10"))?.content).toEqual(doc("segredo da Ana"));
-    expect((await getNote(bia, "2026-12-10"))?.content).toEqual(doc("da Bia"));
+    const [intacta] = await listNotes(ana, "2026-12-10");
+    expect(intacta).toMatchObject({ id: daAna.id, x: expect.closeTo(0.2, 5), y: 10, content: doc("segredo da Ana") });
   });
 });
 
-describe("validação do conteúdo da nota", () => {
-  it("aceita documento do Tiptap, inclusive vazio", () => {
+describe("validação das notas", () => {
+  it("aceita documento do Tiptap, inclusive vazio, e recusa o resto", () => {
     expect(noteContent.safeParse(doc("oi")).success).toBe(true);
     expect(noteContent.safeParse({ type: "doc", content: [{ type: "paragraph" }] }).success).toBe(true);
-  });
-
-  it("recusa o que não é documento e notas grandes demais", () => {
     expect(noteContent.safeParse({ type: "paragraph" }).success).toBe(false);
     expect(noteContent.safeParse("texto solto").success).toBe(false);
     expect(noteContent.safeParse(doc("x".repeat(NOTE_MAX_BYTES))).success).toBe(false);
+  });
+
+  it("posição: x entre 0 e 1, y inteiro e não negativo", () => {
+    expect(noteCreate.safeParse({ date: "2026-12-10", x: 0.5, y: 100 }).success).toBe(true);
+    expect(noteCreate.safeParse({ date: "2026-12-10", x: 1.5, y: 100 }).success).toBe(false);
+    expect(noteCreate.safeParse({ date: "2026-12-10", x: 0.5, y: -1 }).success).toBe(false);
+    expect(noteCreate.safeParse({ date: "2026-12-10", x: 0.5, y: 10.5 }).success).toBe(false);
+    expect(noteMove.safeParse({ id: randomUUID(), x: 0, y: 0 }).success).toBe(true);
+    expect(noteMove.safeParse({ id: "nao-e-uuid", x: 0, y: 0 }).success).toBe(false);
   });
 });

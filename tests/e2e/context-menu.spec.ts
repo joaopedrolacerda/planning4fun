@@ -74,9 +74,11 @@ test("na semana e no mês, o menu cria a tarefa no dia clicado", async ({ page, 
   await expect(page.locator('[data-date="2036-03-20"]')).toContainText(isMobile ? "1 tarefa" : "Pelo mês");
 });
 
-test("na nota diária vale o menu do navegador, não o de nova tarefa", async ({ page, isMobile }) => {
-  test.skip(isMobile, "No celular o toque longo na nota seleciona texto.");
+test("num espaço vazio da área de notas, o menu também cria tarefa no dia", async ({ page, isMobile }) => {
   await gotoHydrated(page, "/dia/2036-02-13");
-  await page.getByRole("textbox", { name: "Nota do dia" }).click({ button: "right" });
-  await expect(menuItem(page, /Nova tarefa em/)).toHaveCount(0);
+  await openMenu(page, page.locator("[data-notes-board]"), isMobile);
+  await expect(menuItem(page, "Nova nota aqui")).toBeVisible();
+  await menuItem(page, /Nova tarefa em .*13 de fevereiro de 2036/).click();
+  await createFromMenu(page, "2036-02-13", "Pela área de notas");
+  await expect(page.getByRole("region", { name: "Sem horário" })).toContainText("Pela área de notas");
 });

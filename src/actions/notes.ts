@@ -1,19 +1,58 @@
 "use server";
 
-import { noteSave } from "@/lib/validation";
-import { requireSession } from "@/server/auth";
-import { saveNote } from "@/server/notes";
+import { refresh } from "next/cache";
 
-import { type ActionResult, validationError } from "./result";
+import { noteContentSave, noteCreate, noteId, noteMove } from "@/lib/validation";
+import { requireSession } from "@/server/auth";
+import { createNote, deleteNote, moveNote, saveNoteContent } from "@/server/notes";
+
+import { type ActionResult, fail, validationError } from "./result";
+
+const NOT_FOUND = "Nota não encontrada. Ela pode ter sido excluída; recarregue a página.";
+
+export type CreatedNote = { id: string; x: number; y: number; updatedAt: string };
 
 /**
- * Salva a nota do dia (upsert). Não revalida a página: o editor já mostra o
- * conteúdo atual, e re-renderizar o dia a cada pausa na digitação seria desperdício.
+ * Criar, mover e excluir chamam `refresh()`: limpa as páginas guardadas para
+ * voltar/avançar, que mostrariam as notas antigas (ADR 0009).
  */
-export async function saveNoteAction(input: unknown): Promise<ActionResult<{ updatedAt: string }>> {
+export async function createNoteAction(input: unknown): Promise<ActionResult<CreatedNote>> {
   const { user } = await requireSession();
-  const parsed = noteSave.safeParse(input);
+  const parsed = noteCreate.safeParse(input);
   if (!parsed.success) return validationError(parsed.error);
-  const saved = await saveNote(user.id, parsed.data.date, parsed.data.content);
+  const note = await createNote(user.id, parsed.data.date, parsed.data);
+  refresh();
+  return { ok: true, data: { id: note.id, x: note.x, y: note.y, updatedAt: note.updatedAt.toISOString() } };
+}
+
+/**
+ * Salva o texto de uma nota. Não revalida a página: o editor já mostra o conteúdo
+ * atual, e re-renderizar o dia a cada pausa na digitação seria desperdício (ADR 0007).
+ */
+export async function saveNoteContentAction(input: unknown): Promise<ActionResult<{ updatedAt: string }>> {
+  const { user } = await requireSession();
+  const parsed = noteContentSave.safeParse(input);
+  if (!parsed.success) return validationError(parsed.error);
+  const saved = await saveNoteContent(user.id, parsed.data.id, parsed.data.content);
+  if (!saved) return fail(NOT_FOUND);
   return { ok: true, data: { updatedAt: saved.updatedAt.toISOString() } };
+}
+
+export async function moveNoteAction(input: unknown): Promise<ActionResult> {
+  const { user } = await requireSession();
+  const parsed = noteMove.safeParse(input);
+  if (!parsed.success) return validationError(parsed.error);
+  const moved = await moveNote(user.id, parsed.data.id, parsed.data);
+  if (!moved) return fail(NOT_FOUND);
+  refresh();
+  return { ok: true, data: undefined };
+}
+
+export async function deleteNoteAction(input: unknown): Promise<ActionResult> {
+  const { user } = await requireSession();
+  const parsed = noteId.safeParse(input);
+  if (!parsed.success) return validationError(parsed.error);
+  if (!(await deleteNote(user.id, parsed.data.id))) return fail(NOT_FOUND);
+  refresh();
+  return { ok: true, data: undefined };
 }
