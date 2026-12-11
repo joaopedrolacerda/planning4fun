@@ -1,6 +1,6 @@
 "use client";
 
-import { MoreHorizontalIcon } from "lucide-react";
+import { MoreHorizontalIcon, Repeat2Icon } from "lucide-react";
 import Link from "next/link";
 import { useTransition } from "react";
 import { toast } from "sonner";
@@ -118,6 +118,17 @@ export function TaskItem({ task, compact, overdueToday, sortable }: Props) {
         >
           {task.time && <span className="mr-1.5 tabular-nums text-muted-foreground">{task.time}</span>}
           {task.title}
+          {task.habit && (
+            <Repeat2Icon aria-label="hábito" role="img" className="ml-1 inline size-3.5 align-[-0.15em] text-muted-foreground" />
+          )}
+          {Boolean(task.streak) && (
+            <span title={`${task.streak} ${task.streak === 1 ? "dia seguido" : "dias seguidos"}`} className="ml-1.5 inline-block">
+              <span aria-hidden>🔥{task.streak}</span>
+              <span className="sr-only">
+                , sequência de {task.streak} {task.streak === 1 ? "dia" : "dias"}
+              </span>
+            </span>
+          )}
           <span className="sr-only">
             {task.status === "done" && " (feita)"}
             {task.status === "cancelled" && " (cancelada)"}
@@ -179,7 +190,7 @@ export function TaskItem({ task, compact, overdueToday, sortable }: Props) {
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
           <DropdownMenuItem onClick={() => dialogs.editTask(task)}>Editar</DropdownMenuItem>
-          {task.status === "pending" && (
+          {task.status === "pending" && !task.habit && (
             <DropdownMenuItem onClick={() => dialogs.migrateTask(task)}>Migrar…</DropdownMenuItem>
           )}
           {canToggle && (
@@ -202,7 +213,7 @@ export function TaskItem({ task, compact, overdueToday, sortable }: Props) {
           )}
           <DropdownMenuSeparator />
           <DropdownMenuItem variant="destructive" onClick={() => dialogs.deleteTask(task)}>
-            Excluir…
+            {task.habit ? "Excluir hábito…" : "Excluir…"}
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>

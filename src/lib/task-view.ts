@@ -20,6 +20,10 @@ export type TaskView = {
   icon: string | null;
   category: { name: string; color: string; icon: string } | null;
   migratedToDate: DateString | null;
+  /** Dia de hábito: a regra (dias da semana de 0 = domingo a 6 = sábado e início). */
+  habit: { weekdays: number[]; startDate: DateString } | null;
+  /** Dias seguidos cumpridos até este dia (só hábitos). */
+  streak: number | null;
 };
 
 export function toTaskView(t: TaskWithCategory): TaskView {
@@ -35,6 +39,8 @@ export function toTaskView(t: TaskWithCategory): TaskView {
     icon: t.icon,
     category: t.category ? { name: t.category.name, color: t.category.color, icon: t.category.icon } : null,
     migratedToDate: t.migratedToDate,
+    habit: t.habit,
+    streak: t.streak,
   };
 }
 

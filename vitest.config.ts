@@ -16,5 +16,7 @@ export default defineConfig({
     // Testes da camada de dados usam o banco de teste (planner4fun_test), nunca o real.
     globalSetup: ["./tests/e2e/global-setup.ts"],
     env: { DATABASE_URL: testDatabaseUrl() },
+    // O banco de teste fica na rede: testes com várias consultas passam dos 5 s padrão.
+    testTimeout: 20_000,
   },
 });

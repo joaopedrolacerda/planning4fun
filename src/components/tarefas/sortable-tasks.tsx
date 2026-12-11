@@ -112,7 +112,8 @@ export function TaskBoard({ tasks, compact, children }: BoardProps) {
     const to = dayOf(dragging, over.id);
     if (!from || !to || from === to) return;
     const task = dragging[from].find((t) => t.id === active.id);
-    if (!task) return;
+    // Dia de hábito só muda de ordem, não de dia (ADR 0013).
+    if (!task || task.habit) return;
     const target = dragging[to] ?? [];
     const overIndex = target.findIndex((t) => t.id === over.id);
     const index = overIndex >= 0 ? overIndex : target.length;

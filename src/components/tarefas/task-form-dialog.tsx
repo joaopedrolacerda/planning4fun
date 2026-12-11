@@ -19,7 +19,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
-import type { DateString } from "@/lib/dates";
+import { type DateString, isDateString, parseDate } from "@/lib/dates";
 import { PRIORITY_COLOR, PRIORITY_LABEL, type TaskView } from "@/lib/task-view";
 import { cn } from "@/lib/utils";
 import { COLOR_PALETTE, TASK_PRIORITIES, type TaskPriority } from "@/lib/validation";
@@ -65,8 +65,15 @@ function TaskForm({
   onDone: () => void;
 }) {
   const editing = Boolean(task);
+  // Hábito: a data é o início; uma tarefa normal não vira hábito pela edição (US10).
+  const editingHabit = Boolean(task?.habit);
+  const canRepeat = !editing || editingHabit;
   const [title, setTitle] = useState(task?.title ?? "");
-  const [date, setDate] = useState(task?.date ?? initialDate);
+  const [date, setDate] = useState(task?.habit?.startDate ?? task?.date ?? initialDate);
+  const [repeat, setRepeat] = useState<Repeat>(
+    !task?.habit ? "none" : task.habit.weekdays.length === 7 ? "daily" : "weekdays",
+  );
+  const [weekdays, setWeekdays] = useState<number[]>(task?.habit?.weekdays ?? []);
   const [time, setTime] = useState(task?.time ?? "");
   const [categoryId, setCategoryId] = useState(task?.categoryId ?? "");
   // Categorias criadas aqui entram na lista na hora, antes de a página atualizar.
@@ -82,8 +89,13 @@ function TaskForm({
 
   function onSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    const days = repeat === "daily" ? ALL_WEEKDAYS : repeat === "weekdays" ? weekdays : null;
+    if (days && days.length === 0) {
+      setError("Escolha pelo menos um dia da semana.");
+      return;
+    }
     startTransition(async () => {
-      const data = { title, date, time, categoryId, priority, color, icon };
+      const data = { title, date, time, categoryId, priority, color, icon, weekdays: days };
       const result = editing
         ? await updateTaskAction({ ...data, id: task!.id })
         : await createTaskAction(data);
@@ -91,7 +103,10 @@ function TaskForm({
         setError(result.error);
         return;
       }
-      toast.success(editing ? "Tarefa salva." : "Tarefa criada.");
+      const habit = Boolean(days);
+      toast.success(
+        editing ? (habit ? "Hábito salvo." : "Tarefa salva.") : habit ? "Hábito criado." : "Tarefa criada.",
+      );
       onDone();
     });
   }
@@ -99,7 +114,7 @@ function TaskForm({
   return (
     <form method="post" onSubmit={onSubmit} className="flex flex-col gap-4">
       <DialogHeader>
-        <DialogTitle>{editing ? "Editar tarefa" : "Nova tarefa"}</DialogTitle>
+        <DialogTitle>{editingHabit ? "Editar hábito" : editing ? "Editar tarefa" : "Nova tarefa"}</DialogTitle>
       </DialogHeader>
 
       <div className="flex flex-col gap-2">
@@ -117,7 +132,7 @@ function TaskForm({
 
       <div className="grid grid-cols-2 gap-3">
         <div className="flex flex-col gap-2">
-          <Label htmlFor="task-date">Data</Label>
+          <Label htmlFor="task-date">{repeat === "none" ? "Data" : "Começa em"}</Label>
           <Input
             id="task-date"
             type="date"
@@ -131,6 +146,54 @@ function TaskForm({
           <Input id="task-time" type="time" value={time} onChange={(event) => setTime(event.target.value)} />
         </div>
       </div>
+
+      {canRepeat && (
+        <div className="flex flex-col gap-2">
+          <Label htmlFor="task-repeat">Repetir</Label>
+          <NativeSelect
+            id="task-repeat"
+            value={repeat}
+            onChange={(event) => {
+              const value = event.target.value as Repeat;
+              setRepeat(value);
+              // Começa com o dia da semana da data escolhida.
+              if (value === "weekdays" && weekdays.length === 0 && isDateString(date))
+                setWeekdays([parseDate(date).getDay()]);
+            }}
+          >
+            {!editingHabit && <NativeSelectOption value="none">Não repetir</NativeSelectOption>}
+            <NativeSelectOption value="daily">Todo dia</NativeSelectOption>
+            <NativeSelectOption value="weekdays">Dias da semana</NativeSelectOption>
+          </NativeSelect>
+          {repeat === "weekdays" && (
+            <div role="group" aria-label="Dias da semana" className="flex gap-1">
+              {WEEKDAY_NAMES.map((name, day) => {
+                const on = weekdays.includes(day);
+                return (
+                  <button
+                    key={name}
+                    type="button"
+                    aria-pressed={on}
+                    aria-label={name}
+                    title={name}
+                    onClick={() =>
+                      setWeekdays((current) =>
+                        on ? current.filter((d) => d !== day) : [...current, day].sort((a, b) => a - b),
+                      )
+                    }
+                    className={cn(
+                      "size-9 rounded-full border text-sm font-medium",
+                      on ? "border-primary bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-muted",
+                    )}
+                  >
+                    {name[0].toUpperCase()}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
 
       {creatingCategory ? (
         <InlineCategoryForm
@@ -220,6 +283,10 @@ function TaskForm({
     </form>
   );
 }
+
+type Repeat = "none" | "daily" | "weekdays";
+const ALL_WEEKDAYS = [0, 1, 2, 3, 4, 5, 6];
+const WEEKDAY_NAMES = ["domingo", "segunda-feira", "terça-feira", "quarta-feira", "quinta-feira", "sexta-feira", "sábado"];
 
 /** Valor da opção "+ Nova categoria" no campo de categoria. */
 const NEW_CATEGORY = "__nova__";

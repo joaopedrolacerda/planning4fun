@@ -43,6 +43,13 @@
       "when": 1796933343617,
       "tag": "0005_safe_starhawk",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1796950920262,
+      "tag": "0006_natural_monster_badoon",
+      "breakpoints": true
     }
   ]
 }

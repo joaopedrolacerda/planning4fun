@@ -79,13 +79,19 @@ export function TaskDialogsProvider({
       <ConfirmDialog
         open={deleting !== null}
         onOpenChange={(open) => !open && setDeleting(null)}
-        title="Excluir tarefa?"
-        description={deleting ? `"${deleting.title}" será apagada de vez.` : ""}
+        title={deleting?.habit ? "Excluir hábito?" : "Excluir tarefa?"}
+        description={
+          !deleting
+            ? ""
+            : deleting.habit
+              ? `"${deleting.title}" será apagado de todos os dias, inclusive os dias já feitos.`
+              : `"${deleting.title}" será apagada de vez.`
+        }
         confirmLabel="Excluir"
         onConfirm={async () => {
           const result = await deleteTaskAction({ id: deleting!.id });
           if (!result.ok) return result.error;
-          toast.success("Tarefa excluída.");
+          toast.success(deleting!.habit ? "Hábito excluído." : "Tarefa excluída.");
         }}
       />
     </Context.Provider>

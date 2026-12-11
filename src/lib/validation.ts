@@ -61,7 +61,15 @@ export const taskInput = z.object({
 });
 export type TaskInput = z.infer<typeof taskInput>;
 
-export const taskUpdate = taskInput.extend({ id });
+/** Dias da repetição do hábito (0 = domingo … 6 = sábado). Vazio ou ausente: tarefa normal. */
+const weekdays = z
+  .array(z.number().int().min(0).max(6))
+  .max(7)
+  .refine((days) => new Set(days).size === days.length, "Dia repetido.")
+  .nullish();
+
+export const taskCreate = taskInput.extend({ weekdays });
+export const taskUpdate = taskInput.extend({ id, weekdays });
 export const taskId = z.object({ id });
 export const taskMigrate = z.object({ id, toDate: dateString });
 /** Lista completa e ordenada do dia `date` depois de arrastar (ADR 0012). */

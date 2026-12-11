@@ -3,9 +3,10 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 
-import { taskId, taskInput, taskMigrate, taskReorder, taskUpdate } from "@/lib/validation";
+import { taskCreate, taskId, taskMigrate, taskReorder, taskUpdate } from "@/lib/validation";
 import { requireSession } from "@/server/auth";
 import {
+  createHabit,
   createTask,
   deleteTask,
   migrateTask,
@@ -23,6 +24,8 @@ const failureMessage: Record<TaskFailure, string> = {
   invalid_category: "Categoria não encontrada.",
   not_pending: "Só tarefas pendentes podem ser migradas.",
   same_date: "Escolha um dia diferente do atual.",
+  is_habit: "Hábitos não podem ser migrados.",
+  no_weekdays: "Escolha pelo menos um dia da semana.",
 };
 
 // Uma tarefa aparece no dia, na semana e no mês: atualiza todas as visões.
@@ -45,11 +48,13 @@ async function run<S extends z.ZodType>(
 }
 
 export async function createTaskAction(input: unknown) {
-  return run(taskInput, input, (userId, data) => createTask(userId, data));
+  return run(taskCreate, input, (userId, { weekdays, ...data }) =>
+    weekdays?.length ? createHabit(userId, data, weekdays) : createTask(userId, data),
+  );
 }
 
 export async function updateTaskAction(input: unknown) {
-  return run(taskUpdate, input, (userId, { id, ...data }) => updateTask(userId, id, data));
+  return run(taskUpdate, input, (userId, { id, weekdays, ...data }) => updateTask(userId, id, data, weekdays));
 }
 
 export async function toggleTaskDoneAction(input: unknown) {

@@ -3,6 +3,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import type { TaskInput } from "@/lib/validation";
 import { createCategory, deleteCategory } from "@/server/categories";
 import {
+  createHabit,
   createTask,
   deleteTask,
   getTask,
@@ -120,6 +121,114 @@ describe("ordem manual", () => {
     const other = await create(bia, { title: "da bia", date: "2025-01-02" });
     expect(await reorderTasks(ana, "2025-01-01", [other.id, mine.id])).toBe(false);
     expect((await getTask(bia, other.id))?.date).toBe("2025-01-02");
+  });
+});
+
+describe("hábitos", () => {
+  // 2026-12-06 é domingo.
+  async function habit(user: string, weekdays: number[], overrides: Partial<TaskInput> = {}) {
+    const result = await createHabit(user, input({ title: "Ler", date: "2026-12-06", ...overrides }), weekdays);
+    if (!result.ok) throw new Error(result.reason);
+    return result.value;
+  }
+  const habitDays = async (user: string, start: string, end: string) =>
+    (await listTasks(user, start, end)).filter((t) => t.habitId);
+
+  it("aparece todo dia a partir do início, uma vez só por dia, mesmo lendo de novo", async () => {
+    const user = await createTestUser();
+    await habit(user, [0, 1, 2, 3, 4, 5, 6], { date: "2026-12-08" });
+    const days = await habitDays(user, "2026-12-06", "2026-12-12");
+    expect(days.map((t) => t.date)).toEqual(["2026-12-08", "2026-12-09", "2026-12-10", "2026-12-11", "2026-12-12"]);
+    expect(days[0]).toMatchObject({ title: "Ler", status: "pending", habit: { startDate: "2026-12-08" } });
+    await Promise.all([listTasks(user, "2026-12-06", "2026-12-12"), listTasks(user, "2026-12-01", "2026-12-31")]);
+    expect(await habitDays(user, "2026-12-06", "2026-12-12")).toHaveLength(5);
+  });
+
+  it("só nos dias da semana escolhidos (seg, qua, sex)", async () => {
+    const user = await createTestUser();
+    await habit(user, [1, 3, 5]);
+    const days = await habitDays(user, "2026-12-06", "2026-12-12");
+    expect(days.map((t) => t.date)).toEqual(["2026-12-07", "2026-12-09", "2026-12-11"]);
+    expect(days[0].habit?.weekdays).toEqual([1, 3, 5]);
+  });
+
+  it("entra no fim da lista do dia", async () => {
+    const user = await createTestUser();
+    await create(user, { title: "tarefa", date: "2026-12-07" });
+    await habit(user, [1]);
+    expect((await listTasks(user, "2026-12-07", "2026-12-07")).map((t) => t.title)).toEqual(["tarefa", "Ler"]);
+  });
+
+  it("sequência: conta os dias seguidos feitos e um dia perdido zera", async () => {
+    const user = await createTestUser();
+    await habit(user, [0, 1, 2, 3, 4, 5, 6]);
+    const days = await habitDays(user, "2026-12-06", "2026-12-12");
+    const byDate = (date: string) => days.find((t) => t.date === date)!;
+    for (const date of ["2026-12-06", "2026-12-07", "2026-12-08", "2026-12-10", "2026-12-11"])
+      await toggleTaskDone(user, byDate(date).id);
+
+    const streak = async (date: string) =>
+      (await habitDays(user, "2026-12-06", "2026-12-12")).find((t) => t.date === date)!.streak;
+    expect(await streak("2026-12-06")).toBe(1);
+    expect(await streak("2026-12-08")).toBe(3);
+    expect(await streak("2026-12-09")).toBe(3); // pendente: mostra até o dia anterior
+    expect(await streak("2026-12-10")).toBe(1); // o dia 9 perdido zerou
+    expect(await streak("2026-12-11")).toBe(2);
+    expect(await streak("2026-12-12")).toBe(2);
+  });
+
+  it("sequência pula os dias fora da repetição", async () => {
+    const user = await createTestUser();
+    await habit(user, [1, 3]); // seg e qua
+    const days = await habitDays(user, "2026-12-06", "2026-12-12");
+    for (const t of days) await toggleTaskDone(user, t.id);
+    const wed = (await habitDays(user, "2026-12-06", "2026-12-12")).find((t) => t.date === "2026-12-09")!;
+    expect(wed.streak).toBe(2);
+  });
+
+  it("não fica atrasado, não migra e não muda de dia arrastando", async () => {
+    const user = await createTestUser();
+    await habit(user, [0, 1, 2, 3, 4, 5, 6]);
+    const [first] = await habitDays(user, "2026-12-06", "2026-12-06");
+    expect(await listOverdueTasks(user, "2026-12-20")).toEqual([]);
+    expect(await migrateTask(user, first.id, "2026-12-20")).toEqual({ ok: false, reason: "is_habit" });
+    expect(await reorderTasks(user, "2026-12-15", [first.id])).toBe(false);
+    expect(await reorderTasks(user, "2026-12-06", [first.id])).toBe(true);
+  });
+
+  it("editar muda todos os dias; mudar os dias tira só os pendentes que não batem", async () => {
+    const user = await createTestUser();
+    await habit(user, [0, 1, 2, 3, 4, 5, 6]);
+    const days = await habitDays(user, "2026-12-06", "2026-12-12");
+    const tuesday = days.find((t) => t.date === "2026-12-08")!;
+    await toggleTaskDone(user, tuesday.id);
+
+    const monday = days.find((t) => t.date === "2026-12-07")!;
+    const result = await updateTask(user, monday.id, input({ title: "Ler 10 páginas", date: "2026-12-06", priority: "high" }), [1, 3]);
+    expect(result.ok).toBe(true);
+
+    const after = await habitDays(user, "2026-12-06", "2026-12-12");
+    expect(after.map((t) => t.date)).toEqual(["2026-12-07", "2026-12-08", "2026-12-09"]);
+    expect(after.every((t) => t.title === "Ler 10 páginas" && t.priority === "high")).toBe(true);
+    expect(after.find((t) => t.date === "2026-12-08")?.status).toBe("done"); // histórico fica
+  });
+
+  it("excluir um dia apaga o hábito inteiro, com o histórico", async () => {
+    const user = await createTestUser();
+    await habit(user, [0, 1, 2, 3, 4, 5, 6]);
+    const days = await habitDays(user, "2026-12-06", "2026-12-12");
+    await toggleTaskDone(user, days[0].id);
+    expect(await deleteTask(user, days[3].id)).toBe(true);
+    expect(await habitDays(user, "2026-12-01", "2026-12-31")).toEqual([]);
+  });
+
+  it("outra pessoa não vê, não edita nem exclui o hábito", async () => {
+    await habit(ana, [0, 1, 2, 3, 4, 5, 6], { title: "Hábito da Ana", date: "2025-03-02" });
+    const [day] = (await listTasks(ana, "2025-03-02", "2025-03-02")).filter((t) => t.habitId);
+    expect(await listTasks(bia, "2025-03-02", "2025-03-02")).toEqual([]);
+    expect((await updateTask(bia, day.id, input({ title: "x", date: "2025-03-02" }), [1])).ok).toBe(false);
+    expect(await deleteTask(bia, day.id)).toBe(false);
+    expect((await getTask(ana, day.id))?.title).toBe("Hábito da Ana");
   });
 });
 

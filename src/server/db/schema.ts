@@ -7,9 +7,11 @@ import {
   pgEnum,
   pgTable,
   real,
+  smallint,
   text,
   time,
   timestamp,
+  uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
 
@@ -50,6 +52,31 @@ export const category = pgTable(
 export const taskPriority = pgEnum("task_priority", ["low", "medium", "high"]);
 export const taskStatus = pgEnum("task_status", ["pending", "done", "cancelled", "migrated"]);
 
+// Hábito (ADR 0013): a regra de repetição. Cada dia vira uma linha da `task` com `habit_id`.
+export const habit = pgTable(
+  "habit",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    title: text("title").notNull(),
+    time: time("time"),
+    categoryId: uuid("category_id").references(() => category.id, { onDelete: "set null" }),
+    color: text("color"),
+    icon: text("icon"),
+    priority: taskPriority("priority"),
+    weekdays: smallint("weekdays").notNull(), // bits: domingo = 1, segunda = 2, … sábado = 64
+    startDate: date("start_date", { mode: "string" }).notNull(),
+    ...timestamps,
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .defaultNow()
+      .$onUpdate(() => new Date())
+      .notNull(),
+  },
+  (t) => [index("habit_user_id_idx").on(t.userId)],
+);
+
 export const task = pgTable(
   "task",
   {
@@ -69,13 +96,17 @@ export const task = pgTable(
       onDelete: "set null",
     }),
     position: integer("position").default(0).notNull(), // ordem manual dentro do dia (ADR 0012)
+    habitId: uuid("habit_id").references(() => habit.id, { onDelete: "cascade" }), // dia de um hábito
     ...timestamps,
     updatedAt: timestamp("updated_at", { withTimezone: true })
       .defaultNow()
       .$onUpdate(() => new Date())
       .notNull(),
   },
-  (t) => [index("task_user_id_date_idx").on(t.userId, t.date)],
+  (t) => [
+    index("task_user_id_date_idx").on(t.userId, t.date),
+    uniqueIndex("task_habit_id_date_idx").on(t.habitId, t.date),
+  ],
 );
 
 // Imagens enviadas (ADR 0011): o arquivo fica no R2 em `<user_id>/<id>`, aqui só os dados.
@@ -119,5 +150,6 @@ export const dailyNote = pgTable(
 export type Invite = typeof invite.$inferSelect;
 export type Category = typeof category.$inferSelect;
 export type Task = typeof task.$inferSelect;
+export type Habit = typeof habit.$inferSelect;
 export type DailyNote = typeof dailyNote.$inferSelect;
 export type Image = typeof image.$inferSelect;
