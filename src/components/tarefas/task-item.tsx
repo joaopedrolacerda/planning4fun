@@ -114,26 +114,40 @@ export function TaskItem({ task, compact, overdueToday, sortable, hidden }: Prop
         tabIndex={canToggle ? undefined : -1}
         title={canToggle ? toggleLabel : undefined}
         className={cn(
-          "flex shrink-0 items-center justify-center rounded-full transition-all",
+          "group/check flex shrink-0 items-center justify-center rounded-md transition-all",
           compact ? "size-5" : "size-6",
-          canToggle && "hover:scale-110 hover:bg-muted",
-          task.status === "pending" && "text-foreground",
+          canToggle && "hover:scale-105",
+          task.status === "pending" && "text-muted-foreground/60",
           task.status === "pending" && task.priority && PRIORITY_COLOR[task.priority].text,
           task.status !== "pending" && "text-muted-foreground",
         )}
       >
         {task.status === "pending" && (
-          <span aria-hidden className="size-2 rounded-full bg-current" />
+          <span
+            aria-hidden
+            className={cn(
+              "flex items-center justify-center rounded-[5px] border-2 border-current bg-background transition-colors group-hover/check:bg-primary/10",
+              compact ? "size-3.5" : "size-4.5",
+            )}
+          >
+            <CheckIcon
+              className={cn(
+                "opacity-0 transition-opacity group-hover/check:opacity-45",
+                compact ? "size-2.5" : "size-3",
+              )}
+              strokeWidth={2.75}
+            />
+          </span>
         )}
         {task.status === "done" && (
           <span
             aria-hidden
             className={cn(
-              "flex items-center justify-center rounded-full bg-primary/15 text-primary",
-              compact ? "size-4" : "size-5",
+              "flex items-center justify-center rounded-[5px] bg-primary text-primary-foreground shadow-2xs",
+              compact ? "size-3.5" : "size-4.5",
             )}
           >
-            <CheckIcon className={compact ? "size-2.5" : "size-3"} strokeWidth={2.75} />
+            <CheckIcon className={compact ? "size-2.5" : "size-3"} strokeWidth={3} />
           </span>
         )}
         {task.status === "migrated" && <ArrowRightIcon aria-hidden className={compact ? "size-3" : "size-3.5"} />}
