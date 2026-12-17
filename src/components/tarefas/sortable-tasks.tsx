@@ -184,10 +184,12 @@ type DayListProps = {
   empty?: React.ReactNode;
   /** Nome da lista para leitores de tela. */
   label?: string;
+  /** Oculta visualmente tarefas concluídas, canceladas e migradas. */
+  hideCompleted?: boolean;
   className?: string;
 };
 
-export function TaskDayList({ date, compact, empty, label, className }: DayListProps) {
+export function TaskDayList({ date, compact, empty, label, hideCompleted, className }: DayListProps) {
   const board = use(BoardContext);
   if (!board) throw new Error("TaskDayList precisa estar dentro de TaskBoard.");
   const tasks = board.lists[date] ?? [];
@@ -196,9 +198,14 @@ export function TaskDayList({ date, compact, empty, label, className }: DayListP
   return (
     <SortableContext id={date} items={tasks.map((t) => t.id)} strategy={verticalListSortingStrategy}>
       <ul ref={setNodeRef} data-task-list={date}
-        aria-label={label} className={cn("flex flex-col", compact ? "gap-0.5" : "gap-1", className)}>
+        aria-label={label} className={cn("flex flex-col", compact ? "gap-0.5" : "gap-1.5", className)}>
         {tasks.map((task) => (
-          <SortableTask key={task.id} task={task} compact={compact} />
+          <SortableTask
+            key={task.id}
+            task={task}
+            compact={compact}
+            hidden={Boolean(hideCompleted && task.status !== "pending")}
+          />
         ))}
       </ul>
       {tasks.length === 0 && empty}
@@ -206,7 +213,7 @@ export function TaskDayList({ date, compact, empty, label, className }: DayListP
   );
 }
 
-function SortableTask({ task, compact }: { task: TaskView; compact?: boolean }) {
+function SortableTask({ task, compact, hidden }: { task: TaskView; compact?: boolean; hidden?: boolean }) {
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({
     id: task.id,
   });
@@ -251,5 +258,5 @@ function SortableTask({ task, compact }: { task: TaskView; compact?: boolean }) 
     ),
   };
 
-  return <TaskItem task={task} compact={compact} sortable={binding} />;
+  return <TaskItem task={task} compact={compact} sortable={binding} hidden={hidden} />;
 }

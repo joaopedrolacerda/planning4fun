@@ -7,9 +7,9 @@ import { TodayBadge } from "@/components/calendario/today-badge";
 import { WeekStrip } from "@/components/calendario/week-strip";
 import { ZoomGesture } from "@/components/calendario/zoom-gesture";
 import { DayCanvas } from "@/components/notas/day-canvas";
+import { DayTaskPanel } from "@/components/tarefas/day-task-panel";
 import { NewTaskButton } from "@/components/tarefas/new-task-button";
 import { OverdueSection } from "@/components/tarefas/overdue";
-import { TaskBoard, TaskDayList } from "@/components/tarefas/sortable-tasks";
 import { type CalendarContext, dayHref } from "@/lib/calendar-routes";
 import { addDaysTo, capitalize, formatDayLong, isDateString, weekRange } from "@/lib/dates";
 import { DEFAULT_NOTE_COLOR, isNoteColor } from "@/lib/note-colors";
@@ -71,16 +71,7 @@ export default async function DayPage({ params }: PageProps<"/dia/[data]">) {
         <OverdueSection date={date} tasks={overdue} />
 
         {/* O botão direito aqui abre o menu da página, que tem "Nova tarefa em <dia>". */}
-        <div data-day-tasks className="flex min-h-24 flex-col gap-2">
-          {/* Ordem manual: arrastar muda a ordem (ADR 0012). */}
-          <TaskBoard tasks={tasks}>
-            <TaskDayList
-              date={date}
-              label="Tarefas do dia"
-              empty={<p className="text-sm text-muted-foreground">Nenhuma tarefa neste dia.</p>}
-            />
-          </TaskBoard>
-        </div>
+        <DayTaskPanel date={date} tasks={tasks} />
       </DayCanvas>
       <NewTaskButton context={context} />
     </ZoomGesture>

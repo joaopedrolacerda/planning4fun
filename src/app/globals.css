@@ -49,24 +49,24 @@
 }
 
 :root {
-  --background: oklch(1 0 0);
-  --foreground: oklch(0.145 0 0);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.145 0 0);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.145 0 0);
-  --primary: oklch(0.205 0 0);
+  --background: oklch(0.99 0.004 85);
+  --foreground: oklch(0.165 0.015 260);
+  --card: oklch(0.997 0.002 85);
+  --card-foreground: oklch(0.165 0.015 260);
+  --popover: oklch(0.997 0.002 85);
+  --popover-foreground: oklch(0.165 0.015 260);
+  --primary: oklch(0.45 0.16 262);
   --primary-foreground: oklch(0.985 0 0);
-  --secondary: oklch(0.97 0 0);
-  --secondary-foreground: oklch(0.205 0 0);
-  --muted: oklch(0.97 0 0);
-  --muted-foreground: oklch(0.556 0 0);
-  --accent: oklch(0.97 0 0);
-  --accent-foreground: oklch(0.205 0 0);
+  --secondary: oklch(0.96 0.006 85);
+  --secondary-foreground: oklch(0.205 0.015 260);
+  --muted: oklch(0.958 0.006 85);
+  --muted-foreground: oklch(0.51 0.015 260);
+  --accent: oklch(0.955 0.012 262);
+  --accent-foreground: oklch(0.205 0.015 260);
   --destructive: oklch(0.577 0.245 27.325);
-  --border: oklch(0.922 0 0);
-  --input: oklch(0.922 0 0);
-  --ring: oklch(0.708 0 0);
+  --border: oklch(0.905 0.008 85);
+  --input: oklch(0.905 0.008 85);
+  --ring: oklch(0.45 0.16 262 / 45%);
   --chart-1: oklch(0.87 0 0);
   --chart-2: oklch(0.556 0 0);
   --chart-3: oklch(0.439 0 0);
@@ -84,20 +84,20 @@
 }
 
 .dark {
-  --background: oklch(0.145 0 0);
-  --foreground: oklch(0.985 0 0);
-  --card: oklch(0.205 0 0);
-  --card-foreground: oklch(0.985 0 0);
-  --popover: oklch(0.205 0 0);
-  --popover-foreground: oklch(0.985 0 0);
-  --primary: oklch(0.922 0 0);
-  --primary-foreground: oklch(0.205 0 0);
-  --secondary: oklch(0.269 0 0);
-  --secondary-foreground: oklch(0.985 0 0);
-  --muted: oklch(0.269 0 0);
-  --muted-foreground: oklch(0.708 0 0);
-  --accent: oklch(0.269 0 0);
-  --accent-foreground: oklch(0.985 0 0);
+  --background: oklch(0.15 0.01 260);
+  --foreground: oklch(0.97 0.005 85);
+  --card: oklch(0.195 0.012 260);
+  --card-foreground: oklch(0.97 0.005 85);
+  --popover: oklch(0.195 0.012 260);
+  --popover-foreground: oklch(0.97 0.005 85);
+  --primary: oklch(0.68 0.15 262);
+  --primary-foreground: oklch(0.145 0.015 260);
+  --secondary: oklch(0.25 0.012 260);
+  --secondary-foreground: oklch(0.97 0.005 85);
+  --muted: oklch(0.25 0.012 260);
+  --muted-foreground: oklch(0.69 0.012 260);
+  --accent: oklch(0.26 0.025 262);
+  --accent-foreground: oklch(0.97 0.005 85);
   --destructive: oklch(0.704 0.191 22.216);
   --border: oklch(1 0 0 / 10%);
   --input: oklch(1 0 0 / 15%);
@@ -179,5 +179,10 @@
   .note-content p.is-editor-empty:first-child::before {
     @apply pointer-events-none float-left h-0 text-muted-foreground;
     content: attr(data-placeholder);
+  }
+  /* Grade pontilhada estilo bullet journal. */
+  .bg-dot-grid {
+    background-image: radial-gradient(color-mix(in oklch, var(--foreground) 12%, transparent) 1px, transparent 1px);
+    background-size: 20px 20px;
   }
 }

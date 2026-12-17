@@ -71,6 +71,25 @@ export async function migrateTaskAction(input: unknown) {
   return run(taskMigrate, input, (userId, { id, toDate }) => migrateTask(userId, id, toDate));
 }
 
+export async function migrateManyTasksAction(input: unknown): Promise<ActionResult<{ count: number }>> {
+  const { user } = await requireSession();
+  const parsed = z
+    .object({
+      ids: z.array(z.string().uuid()).min(1).max(100),
+      toDate: taskMigrate.shape.toDate,
+    })
+    .safeParse(input);
+  if (!parsed.success) return validationError(parsed.error);
+
+  let count = 0;
+  for (const id of parsed.data.ids) {
+    const result = await migrateTask(user.id, id, parsed.data.toDate);
+    if (result.ok) count += 1;
+  }
+  refresh();
+  return { ok: true, data: { count } };
+}
+
 export async function deleteTaskAction(input: unknown) {
   return run(taskId, input, async (userId, { id }) =>
     (await deleteTask(userId, id)) ? { ok: true } : { ok: false, reason: "not_found" },

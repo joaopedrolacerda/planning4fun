@@ -1,6 +1,6 @@
 import "server-only";
 
-import { and, asc, eq } from "drizzle-orm";
+import { and, asc, between, count, eq } from "drizzle-orm";
 
 import type { NoteColor } from "@/lib/note-colors";
 import type { NoteContent, NoteCreate, NotePosition } from "@/lib/validation";
@@ -13,6 +13,16 @@ import { deleteImage, findImage } from "./images";
 // Toda função recebe o `userId` da sessão e só enxerga as notas dele.
 
 const EMPTY_DOC: NoteContent = { type: "doc", content: [{ type: "paragraph" }] };
+
+/** Quantidade de anotações (textos, post-its, imagens) por dia no intervalo. */
+export async function countNotesByDate(userId: string, start: string, end: string): Promise<Record<string, number>> {
+  const rows = await getDb()
+    .select({ date: dailyNote.date, total: count() })
+    .from(dailyNote)
+    .where(and(eq(dailyNote.userId, userId), between(dailyNote.date, start, end)))
+    .groupBy(dailyNote.date);
+  return Object.fromEntries(rows.map((r) => [r.date, r.total]));
+}
 
 /** Notas do dia, das mais antigas para as mais novas (as novas ficam por cima). */
 export async function listNotes(userId: string, date: string): Promise<DailyNote[]> {

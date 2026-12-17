@@ -1,6 +1,6 @@
 "use client";
 
-import { MoreHorizontalIcon, Repeat2Icon } from "lucide-react";
+import { ArrowRightIcon, CheckIcon, MinusIcon, MoreHorizontalIcon, Repeat2Icon } from "lucide-react";
 import Link from "next/link";
 import { useTransition } from "react";
 import { toast } from "sonner";
@@ -23,9 +23,6 @@ import { useTaskDialogs } from "./task-dialogs";
 
 const shortDate = new Intl.DateTimeFormat("pt-BR", { day: "2-digit", month: "2-digit" });
 
-/** Símbolos do bullet journal. */
-const BULLET = { pending: "•", done: "✕", cancelled: "•", migrated: ">" } as const;
-
 const PRIORITY_MARK = { high: "!!!", medium: "!!", low: "!" } as const;
 
 /** Ligações do arraste (ver `sortable-tasks.tsx`). */
@@ -45,20 +42,41 @@ type Props = {
   overdueToday?: DateString;
   /** Presente quando a tarefa pode ser arrastada para mudar a ordem. */
   sortable?: SortableBinding;
+  /** Oculta visualmente quando o filtro de concluídas está ativo. */
+  hidden?: boolean;
 };
 
-export function TaskItem({ task, compact, overdueToday, sortable }: Props) {
+export function TaskItem({ task, compact, overdueToday, sortable, hidden }: Props) {
   const dialogs = useTaskDialogs();
   const [pending, startTransition] = useTransition();
   const color = displayColor(task);
   const icon = displayIcon(task);
   const canToggle = task.status === "pending" || task.status === "done";
 
-  function run(action: () => Promise<{ ok: boolean; error?: string }>, success?: string) {
+  function run(
+    action: () => Promise<{ ok: boolean; error?: string }>,
+    success?: string,
+    undo?: () => Promise<{ ok: boolean; error?: string }>,
+  ) {
     startTransition(async () => {
       const result = await action();
-      if (!result.ok) toast.error(result.error ?? "Algo deu errado.");
-      else if (success) toast.success(success);
+      if (!result.ok) {
+        toast.error(result.error ?? "Algo deu errado.");
+        return;
+      }
+      if (success) {
+        toast.success(
+          success,
+          undo
+            ? {
+                action: {
+                  label: "Desfazer",
+                  onClick: () => void undo(),
+                },
+              }
+            : undefined,
+        );
+      }
     });
   }
 
@@ -71,33 +89,55 @@ export function TaskItem({ task, compact, overdueToday, sortable }: Props) {
       data-task-id={task.id}
       aria-busy={pending || undefined}
       className={cn(
-        "group relative flex items-center gap-2 rounded-md border-l-4 bg-card py-1 pr-1 pl-2",
-        compact ? "text-xs" : "text-sm",
+        "group relative flex items-center gap-2 rounded-lg border border-border/60 border-l-4 bg-card py-1.5 pr-1.5 pl-2 shadow-2xs transition-all hover:border-border",
+        compact ? "py-1 text-xs" : "text-sm",
         pending && "opacity-60",
+        hidden && "hidden",
         sortable && "cursor-grab select-none [-webkit-touch-callout:none] active:cursor-grabbing",
-        sortable?.dragging && "opacity-40",
+        sortable?.dragging && "opacity-40 shadow-md",
       )}
       style={{ ...sortable?.item.style, borderLeftColor: color ?? "transparent" }}
     >
       {sortable?.handle}
       <button
         type="button"
-        onClick={() => run(() => toggleTaskDoneAction({ id: task.id }))}
+        onClick={() =>
+          run(
+            () => toggleTaskDoneAction({ id: task.id }),
+            task.status === "pending" ? "Tarefa concluída." : "Tarefa reaberta.",
+            () => toggleTaskDoneAction({ id: task.id }),
+          )
+        }
         disabled={!canToggle || pending}
         aria-label={canToggle ? `${toggleLabel}: ${task.title}` : undefined}
         aria-hidden={!canToggle || undefined}
         tabIndex={canToggle ? undefined : -1}
         title={canToggle ? toggleLabel : undefined}
         className={cn(
-          "flex shrink-0 items-center justify-center rounded-full font-bold leading-none",
-          compact ? "size-6 text-lg" : "size-8 text-2xl",
-          canToggle && "hover:bg-muted",
-          // A bolinha pendente fica na cor da prioridade; feita, cancelada ou migrada fica apagada.
+          "flex shrink-0 items-center justify-center rounded-full transition-all",
+          compact ? "size-5" : "size-6",
+          canToggle && "hover:scale-110 hover:bg-muted",
+          task.status === "pending" && "text-foreground",
           task.status === "pending" && task.priority && PRIORITY_COLOR[task.priority].text,
           task.status !== "pending" && "text-muted-foreground",
         )}
       >
-        {BULLET[task.status]}
+        {task.status === "pending" && (
+          <span aria-hidden className="size-2 rounded-full bg-current" />
+        )}
+        {task.status === "done" && (
+          <span
+            aria-hidden
+            className={cn(
+              "flex items-center justify-center rounded-full bg-primary/15 text-primary",
+              compact ? "size-4" : "size-5",
+            )}
+          >
+            <CheckIcon className={compact ? "size-2.5" : "size-3"} strokeWidth={2.75} />
+          </span>
+        )}
+        {task.status === "migrated" && <ArrowRightIcon aria-hidden className={compact ? "size-3" : "size-3.5"} />}
+        {task.status === "cancelled" && <MinusIcon aria-hidden className={compact ? "size-3" : "size-3.5"} />}
       </button>
 
       {icon && (
@@ -106,23 +146,36 @@ export function TaskItem({ task, compact, overdueToday, sortable }: Props) {
         </span>
       )}
 
-      <div className="flex min-w-0 flex-1 flex-col">
+      <div
+        onClick={() => dialogs.editTask(task)}
+        className="flex min-w-0 flex-1 cursor-pointer flex-col"
+      >
         <span
           className={cn(
-            "truncate",
-            // Feita: riscada e apagada. Cancelada: riscada e mais apagada ainda.
+            "truncate transition-colors",
             task.status === "done" && "text-muted-foreground line-through",
             task.status === "cancelled" && "text-muted-foreground/60 line-through",
             task.status === "migrated" && "text-muted-foreground",
           )}
         >
-          {task.time && <span className="mr-1.5 tabular-nums text-muted-foreground">{task.time}</span>}
+          {task.time && (
+            <span className="mr-1.5 inline-flex items-center rounded bg-muted px-1 py-0.5 text-[11px] font-medium tabular-nums text-muted-foreground">
+              {task.time}
+            </span>
+          )}
           {task.title}
           {task.habit && (
-            <Repeat2Icon aria-label="hábito" role="img" className="ml-1 inline size-3.5 align-[-0.15em] text-muted-foreground" />
+            <Repeat2Icon
+              aria-label="hábito"
+              role="img"
+              className="ml-1 inline size-3.5 align-[-0.15em] text-muted-foreground"
+            />
           )}
           {Boolean(task.streak) && (
-            <span title={`${task.streak} ${task.streak === 1 ? "dia seguido" : "dias seguidos"}`} className="ml-1.5 inline-block">
+            <span
+              title={`${task.streak} ${task.streak === 1 ? "dia seguido" : "dias seguidos"}`}
+              className="ml-1.5 inline-block"
+            >
               <span aria-hidden>🔥{task.streak}</span>
               <span className="sr-only">
                 , sequência de {task.streak} {task.streak === 1 ? "dia" : "dias"}
@@ -144,7 +197,11 @@ export function TaskItem({ task, compact, overdueToday, sortable }: Props) {
               </span>
             )}
             {task.migratedToDate && (
-              <Link href={dayHref(task.migratedToDate)} className="underline underline-offset-2">
+              <Link
+                href={dayHref(task.migratedToDate)}
+                onClick={(event) => event.stopPropagation()}
+                className="underline underline-offset-2 hover:text-foreground"
+              >
                 migrada para {shortDate.format(parseDate(task.migratedToDate))}
               </Link>
             )}
@@ -155,7 +212,10 @@ export function TaskItem({ task, compact, overdueToday, sortable }: Props) {
       {task.priority && (
         <span
           title={`Prioridade ${PRIORITY_LABEL[task.priority].toLowerCase()}`}
-          className={cn("shrink-0 font-bold", PRIORITY_COLOR[task.priority].text)}
+          className={cn(
+            "shrink-0 rounded-full bg-muted/70 px-1.5 py-0.5 text-[11px] font-bold leading-none",
+            PRIORITY_COLOR[task.priority].text,
+          )}
         >
           <span aria-hidden>{PRIORITY_MARK[task.priority]}</span>
           <span className="sr-only">Prioridade {PRIORITY_LABEL[task.priority].toLowerCase()}</span>
@@ -196,7 +256,11 @@ export function TaskItem({ task, compact, overdueToday, sortable }: Props) {
           {canToggle && (
             <DropdownMenuItem
               onClick={() =>
-                run(() => setTaskCancelledAction({ id: task.id, cancelled: true }), "Tarefa cancelada.")
+                run(
+                  () => setTaskCancelledAction({ id: task.id, cancelled: true }),
+                  "Tarefa cancelada.",
+                  () => setTaskCancelledAction({ id: task.id, cancelled: false }),
+                )
               }
             >
               Cancelar tarefa

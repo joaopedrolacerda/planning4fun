@@ -1,3 +1,4 @@
+import { StickyNoteIcon } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -23,6 +24,7 @@ import {
 import { displayColor, displayIcon, groupByDate, type TaskView, toTaskView } from "@/lib/task-view";
 import { cn } from "@/lib/utils";
 import { requireSession } from "@/server/auth";
+import { countNotesByDate } from "@/server/notes";
 import { listTasks } from "@/server/tasks";
 
 /** Lê `/mes/2026/12` (aceita `/mes/2026/01` também). */
@@ -49,9 +51,13 @@ export default async function MonthPage({ params }: PageProps<"/mes/[ano]/[mes]"
   const { start, end } = monthRange(ym);
   const context: CalendarContext = { view: "mes", date: start, start, end };
   // Inclui os dias de fora do mês que aparecem na grade.
-  const tasksByDay = groupByDate(
-    (await listTasks(user.id, weeks[0][0], weeks[weeks.length - 1][6])).map(toTaskView),
-  );
+  const gridStart = weeks[0][0];
+  const gridEnd = weeks[weeks.length - 1][6];
+  const [rawTasks, noteCounts] = await Promise.all([
+    listTasks(user.id, gridStart, gridEnd),
+    countNotesByDate(user.id, gridStart, gridEnd),
+  ]);
+  const tasksByDay = groupByDate(rawTasks.map(toTaskView));
 
   return (
     <ZoomGesture context={context}>
@@ -80,6 +86,7 @@ export default async function MonthPage({ params }: PageProps<"/mes/[ano]/[mes]"
               {week.map((day) => {
                 const outside = !day.startsWith(monthPrefix);
                 const tasks = tasksByDay.get(day) ?? [];
+                const noteCount = noteCounts[day] ?? 0;
                 return (
                   <DayContextMenu key={day} date={day} role="gridcell" className="group/cell relative">
                     <Link
@@ -88,13 +95,24 @@ export default async function MonthPage({ params }: PageProps<"/mes/[ano]/[mes]"
                       aria-label={capitalize(formatDayLong(day))}
                       data-outside={outside || undefined}
                       className={cn(
-                        "flex aspect-square flex-col items-center gap-0.5 overflow-hidden rounded-lg border p-1 transition-colors hover:bg-muted/50 sm:aspect-auto sm:min-h-24 sm:items-stretch",
-                        outside && "border-transparent text-muted-foreground/50",
+                        "flex aspect-square flex-col items-center gap-0.5 overflow-hidden rounded-lg border bg-card/50 p-1 transition-colors hover:bg-muted/50 has-[[data-today]]:border-primary/40 has-[[data-today]]:bg-primary/[0.04] sm:aspect-auto sm:min-h-24 sm:items-stretch",
+                        outside && "border-transparent bg-transparent text-muted-foreground/50",
                       )}
                     >
                       <span className="flex items-center gap-1">
                         <DayNumber date={day} />
                         <OverdueMark date={day} tasks={tasks} />
+                        {noteCount > 0 && (
+                          <span
+                            title={`${noteCount} ${noteCount === 1 ? "anotação" : "anotações"}`}
+                            className="hidden items-center gap-0.5 text-[10px] text-muted-foreground sm:inline-flex"
+                          >
+                            <StickyNoteIcon aria-hidden className="size-3" />
+                            <span className="sr-only">
+                              {noteCount} {noteCount === 1 ? "anotação" : "anotações"}
+                            </span>
+                          </span>
+                        )}
                       </span>
                       <MonthDaySummary tasks={tasks} />
                     </Link>
@@ -124,7 +142,7 @@ function MonthDaySummary({ tasks }: { tasks: TaskView[] }) {
   const rest = tasks.length - shown.length;
   return (
     <>
-      <span className="flex flex-wrap justify-center gap-0.5 sm:hidden" aria-hidden>
+      <span className="flex flex-wrap items-center justify-center gap-0.5 sm:hidden" aria-hidden>
         {shown.map((t) => (
           <span
             key={t.id}
@@ -132,6 +150,7 @@ function MonthDaySummary({ tasks }: { tasks: TaskView[] }) {
             style={displayColor(t) ? { backgroundColor: displayColor(t)! } : undefined}
           />
         ))}
+        {rest > 0 && <span className="text-[9px] leading-none text-muted-foreground">+{rest}</span>}
       </span>
       <span className="sr-only sm:hidden">
         {tasks.length} {tasks.length === 1 ? "tarefa" : "tarefas"}

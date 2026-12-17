@@ -1,6 +1,6 @@
 "use client";
 
-import { PencilIcon, PlusIcon, Trash2Icon } from "lucide-react";
+import { PencilIcon, PlusIcon, TagIcon, Trash2Icon } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 
@@ -32,10 +32,17 @@ export function CategoryList({ categories }: { categories: Category[] }) {
       </div>
 
       {categories.length === 0 ? (
-        <p className="text-sm text-muted-foreground">
-          Você ainda não tem categorias. Crie algumas, como &quot;Trabalho&quot; ou &quot;Casa&quot;, para organizar
-          as tarefas.
-        </p>
+        <div className="flex flex-col items-center gap-2 rounded-xl border border-dashed bg-card/40 px-4 py-8 text-center">
+          <TagIcon className="size-6 text-muted-foreground/70" />
+          <p className="text-sm font-medium">Você ainda não tem categorias.</p>
+          <p className="max-w-sm text-xs text-muted-foreground">
+            Crie algumas, como &quot;Trabalho&quot; ou &quot;Casa&quot;, para organizar e colorir suas tarefas.
+          </p>
+          <Button variant="outline" size="sm" onClick={() => openForm()} className="mt-1">
+            <PlusIcon className="size-4" />
+            Criar primeira categoria
+          </Button>
+        </div>
       ) : (
         <ul className="flex flex-col divide-y rounded-lg border">
           {categories.map((c) => (

@@ -1,3 +1,4 @@
+import { StickyNoteIcon } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -21,6 +22,7 @@ import {
 } from "@/lib/dates";
 import { groupByDate, toTaskView } from "@/lib/task-view";
 import { requireSession } from "@/server/auth";
+import { countNotesByDate } from "@/server/notes";
 import { listTasks } from "@/server/tasks";
 
 export async function generateMetadata({ params }: PageProps<"/semana/[data]">): Promise<Metadata> {
@@ -35,7 +37,11 @@ export default async function WeekPage({ params }: PageProps<"/semana/[data]">) 
 
   const days = weekDays(date);
   const context: CalendarContext = { view: "semana", date, start: days[0], end: days[6] };
-  const weekTasks = (await listTasks(user.id, days[0], days[6])).map(toTaskView);
+  const [rawTasks, noteCounts] = await Promise.all([
+    listTasks(user.id, days[0], days[6]),
+    countNotesByDate(user.id, days[0], days[6]),
+  ]);
+  const weekTasks = rawTasks.map(toTaskView);
   const tasksByDay = groupByDate(weekTasks);
 
   return (
@@ -54,6 +60,7 @@ export default async function WeekPage({ params }: PageProps<"/semana/[data]">) 
         <ol className="grid grid-cols-1 gap-2 md:grid-cols-7">
           {days.map((day, index) => {
             const tasks = tasksByDay.get(day) ?? [];
+            const noteCount = noteCounts[day] ?? 0;
             return (
               <DayContextMenu
                 key={day}
@@ -61,7 +68,7 @@ export default async function WeekPage({ params }: PageProps<"/semana/[data]">) 
                 render={<li />}
                 data-date={day}
                 aria-label={capitalize(formatDayLong(day))}
-                className="flex min-h-14 flex-col gap-1 rounded-lg border p-2 md:min-h-40"
+                className="flex min-h-14 flex-col gap-1 rounded-lg border bg-card/50 p-2 has-[[data-today]]:border-primary/40 has-[[data-today]]:bg-primary/[0.04] md:min-h-40"
               >
                 <div className="flex items-center gap-1">
                   <Link
@@ -74,6 +81,17 @@ export default async function WeekPage({ params }: PageProps<"/semana/[data]">) 
                     </span>
                     <DayNumber date={day} />
                     <OverdueMark date={day} tasks={tasks} />
+                    {noteCount > 0 && (
+                      <span
+                        title={`${noteCount} ${noteCount === 1 ? "anotação" : "anotações"}`}
+                        className="inline-flex items-center gap-0.5 text-[11px] text-muted-foreground"
+                      >
+                        <StickyNoteIcon aria-hidden className="size-3" />
+                        <span className="sr-only">
+                          {noteCount} {noteCount === 1 ? "anotação" : "anotações"}
+                        </span>
+                      </span>
+                    )}
                   </Link>
                   <AddTaskToDayButton date={day} />
                 </div>

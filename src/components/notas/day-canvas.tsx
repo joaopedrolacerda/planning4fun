@@ -1,6 +1,7 @@
 "use client";
 
 import { ImagePlus, Plus, StickyNote, Type } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import {
   type MouseEvent,
   type PointerEvent,
@@ -264,7 +265,7 @@ export function DayCanvas({ date, notes: initialNotes, children }: Props) {
           }}
           onDoubleClick={onDoubleClick}
           // O menu deixa a área sem seleção de texto; com mouse, o texto da página continua selecionável.
-          className="relative mx-auto flex w-full max-w-3xl flex-col gap-6 p-4 pointer-fine:select-text"
+          className="bg-dot-grid relative mx-auto flex w-full max-w-3xl flex-col gap-6 rounded-2xl p-4 pointer-fine:select-text"
           style={{ minHeight: `max(70dvh, ${Math.round(lowest + FREE_SPACE_BELOW)}px)` }}
         >
           {children}
@@ -333,6 +334,46 @@ export function DayCanvas({ date, notes: initialNotes, children }: Props) {
         </ContextMenuContent>
       </ContextMenu>
 
+      <div
+        role="toolbar"
+        aria-label="Adicionar anotação na página"
+        className="fixed bottom-4 left-4 z-30 flex items-center gap-1 rounded-full border bg-background/90 p-1 shadow-md backdrop-blur-sm sm:bottom-6 sm:left-6"
+      >
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          onClick={() => createBelow("text")}
+          className="rounded-full px-2.5 text-xs"
+          title="Adicionar texto livre"
+        >
+          <Type className="size-3.5" />
+          <span className="hidden sm:inline">Texto</span>
+        </Button>
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          onClick={() => createBelow("postit")}
+          className="rounded-full px-2.5 text-xs"
+          title="Adicionar post-it"
+        >
+          <StickyNote className="size-3.5" />
+          <span className="hidden sm:inline">Post-it</span>
+        </Button>
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          onClick={() => chooseImage(null)}
+          className="rounded-full px-2.5 text-xs"
+          title="Adicionar imagem"
+        >
+          <ImagePlus className="size-3.5" />
+          <span className="hidden sm:inline">Imagem</span>
+        </Button>
+      </div>
+
       <SaveStatusText status={status} onDone={hideSaved} />
 
       <ConfirmDialog
@@ -369,7 +410,7 @@ function SaveStatusText({ status, onDone }: { status: SaveStatus; onDone: () => 
     <p
       role="status"
       className={cn(
-        "pointer-events-none fixed bottom-4 left-4 z-30 rounded-full bg-background/90 px-3 py-1 text-xs text-muted-foreground shadow-sm ring-1 ring-foreground/10 transition-opacity sm:bottom-6 sm:left-6",
+        "pointer-events-none fixed bottom-16 left-4 z-30 rounded-full bg-background/90 px-3 py-1 text-xs text-muted-foreground shadow-sm ring-1 ring-foreground/10 transition-opacity sm:bottom-20 sm:left-6",
         status === "idle" && "opacity-0",
       )}
     >
